@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@theme {
+  --font-heading: "Be Vietnam Pro", "Noto Sans", sans-serif;
+  --font-sans: "Noto Sans", "Be Vietnam Pro", sans-serif;
+  --font-mono: "Fira Code", monospace;
+
+  --color-navy-900: #0f172a;
+  --color-primary: #1e40af;
+  --color-secondary: #3b82f6;
+  --color-cta: #f59e0b;
+  --color-cta-hover: #d97706;
+  --color-background: #f8fafc;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+  }
+
+  :focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
+}
+
+/* Native <dialog> modal scroll containment (modern-web-guidance: dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Form validation only after interaction (modern-web-guidance: validate-input-after-interaction) */
+input:is(:user-invalid, .user-invalid-fallback),
+select:is(:user-invalid, .user-invalid-fallback),
+textarea:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+input:is(:user-valid, .user-valid-fallback),
+select:is(:user-valid, .user-valid-fallback) {
+  border-color: #16a34a;
+}
+
+/* Accessible skip link */
+.skip-link {
+  position: absolute;
+  inset-block-start: -100px;
+  inset-inline-start: 16px;
+  z-index: 60;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  inset-block-start: 12px;
+}
+
+/* Responsive accessible table container (modern-web-guidance: responsive-table) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.table-wrapper table {
+  border-collapse: separate;
+  border-spacing: 0;
+  inline-size: 100%;
+}
+
+.table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+@container (width < 640px) {
+  .responsive-stacked table,
+  .responsive-stacked thead,
+  .responsive-stacked tbody,
+  .responsive-stacked tr,
+  .responsive-stacked th,
+  .responsive-stacked td {
+    display: block;
+  }
+
+  .responsive-stacked thead {
+    display: none;
+  }
+
+  .responsive-stacked tbody tr {
+    margin-block-end: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 12px;
+  }
+
+  .responsive-stacked tbody td {
+    padding: 4px 0;
+    border: 0 !important;
+  }
+
+  .responsive-stacked tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: #475569;
+    margin-inline-end: 4px;
+  }
+}
+
+/* Markdown draft styling */
+.prose-draft h1,
+.prose-draft h2,
+.prose-draft h3 {
+  font-family: var(--font-heading);
+  color: #0f172a;
+  font-weight: 700;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.prose-draft h1 {
+  font-size: 1.15rem;
+}
+
+.prose-draft h2 {
+  font-size: 1.05rem;
+}
+
+.prose-draft p,
+.prose-draft li {
+  color: #334155;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.prose-draft ul,
+.prose-draft ol {
+  padding-left: 1.25rem;
+  list-style: disc;
+  margin-bottom: 0.75rem;
+}
+
+.prose-draft hr {
+  border-color: #e2e8f0;
+  margin: 1rem 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

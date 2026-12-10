@@ -1,0 +1,28 @@
+# Multi-stage Dockerfile gộp chung React Frontend + FastAPI Backend thành 1 container
+# Dành cho Long (Node 4) build image nhom7linux/crisis-gateway:latest
+
+# === STAGE 1: Build React + Vite + Tailwind ===
+FROM node:20-alpine AS frontend-builder
+WORKDIR /app/frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# === STAGE 2: FastAPI Runtime phục vụ cả API lẫn file tĩnh React ===
+FROM python:3.11-slim AS runtime
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UVICORN_HOST=127.0.0.1 \
+    UVICORN_PORT=8000
+
+COPY backend/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ ./
+COPY --from=frontend-builder /app/frontend/dist ./static
+
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn main:app --host ${UVICORN_HOST:-127.0.0.1} --port ${UVICORN_PORT:-8000}"]
