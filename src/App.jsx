@@ -110,6 +110,7 @@ export function App() {
         onLogout={handleLogout}
         dataMode={snapshot.mode}
         onlineNodesCount={onlineNodesCount}
+        dlqCount={snapshot.summary?.dlq_count ?? 0}
       />
 
       <main id="main-content" className="flex-1">

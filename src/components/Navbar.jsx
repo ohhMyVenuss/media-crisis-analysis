@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import {
-  Activity,
   BookOpen,
   Building2,
+  ExternalLink,
   LogIn,
   LogOut,
   MapPin,
@@ -13,7 +13,16 @@ import {
   X,
 } from 'lucide-react';
 
-export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, dataMode, onlineNodesCount }) {
+export function Navbar({
+  activeView,
+  onSelectView,
+  user,
+  onOpenLogin,
+  onLogout,
+  dataMode,
+  onlineNodesCount,
+  dlqCount = 0,
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
@@ -29,7 +38,7 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
   };
 
   return (
-    <header className="sticky top-0 z-40 h-16 border-b border-slate-800 bg-slate-900 text-white shadow-sm">
+    <header className="sticky top-0 z-40 h-16 border-b border-white/10 bg-[#090F1C] text-white">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Brand */}
         <button
@@ -37,21 +46,16 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
           onClick={() => handleNavClick('overview')}
           className="flex cursor-pointer items-center gap-2.5 rounded-lg py-1 text-left transition-opacity duration-150 hover:opacity-90"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-slate-950 shadow-xs">
-            <Radar className="h-5 w-5" aria-hidden="true" />
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-slate-950">
+            <Radar className="h-4.5 w-4.5" strokeWidth={1.75} aria-hidden="true" />
           </span>
-          <div className="leading-tight">
-            <span className="block font-heading text-sm font-bold tracking-tight text-white sm:text-base">
-              News Crisis Radar
-            </span>
-            <span className="block font-mono text-[11px] text-slate-300">
-              Nhóm 7 · 5-Node AI Cluster
-            </span>
-          </div>
+          <span className="whitespace-nowrap font-heading text-sm font-bold tracking-tight text-white sm:text-base">
+            News Crisis Radar
+          </span>
         </button>
 
         {/* Primary Desktop Navigation */}
-        <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Điều hướng chính" className="hidden h-full items-center gap-1 md:flex">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isCurrent = activeView === item.id;
@@ -61,18 +65,18 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
                 type="button"
                 aria-current={isCurrent ? 'page' : undefined}
                 onClick={() => handleNavClick(item.id)}
-                className={`relative flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                className={`relative flex h-full cursor-pointer items-center gap-2 px-3.5 text-sm font-medium transition-colors duration-150 ${
                   isCurrent
-                    ? 'bg-slate-800 text-amber-400'
-                    : 'text-slate-200 hover:bg-slate-800/70 hover:text-white'
+                    ? 'text-amber-400'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>{item.label}</span>
                 {isCurrent && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-2 -bottom-[13px] h-0.5 rounded-full bg-amber-400"
+                    className="absolute inset-x-1 bottom-0 h-[2px] bg-amber-500"
                   />
                 )}
               </button>
@@ -82,22 +86,59 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
 
         {/* Right Status & Auth */}
         <div className="flex items-center gap-2 sm:gap-3">
-          <span
-            className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs lg:inline-flex ${
-              dataMode === 'live'
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-            }`}
-            title={dataMode === 'live' ? 'Đang kết nối dữ liệu thực từ Node 4' : 'Đang hiển thị dữ liệu Demo trực quan'}
-          >
-            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{dataMode === 'live' ? `LIVE · ${onlineNodesCount}/5 Nodes` : 'DEMO · 5/5 Nodes'}</span>
-          </span>
+          {/* LIVE / DEMO Pill with Hover & Focus Popover */}
+          <div className="group relative hidden lg:block">
+            <button
+              type="button"
+              aria-label="Trạng thái cụm 5 Node"
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs tabular-nums transition-colors duration-150 ${
+                dataMode === 'live'
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15'
+                  : 'border-amber-400/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15'
+              }`}
+            >
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+              </span>
+              <span>
+                {dataMode === 'live' ? `LIVE · ${onlineNodesCount}/5 Nodes` : 'DEMO · 5/5 Nodes'}
+              </span>
+            </button>
+
+            <div className="invisible absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-white/10 bg-[#0F172A] p-3.5 text-xs text-slate-200 opacity-0 shadow-xl transition-all duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+              <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+                <span className="font-semibold text-white">Tình trạng Hạ tầng</span>
+                <span className="font-mono text-emerald-400 tabular-nums">{onlineNodesCount}/5 Online</span>
+              </div>
+              <div className="space-y-1.5 font-mono text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Hàng đợi lỗi:</span>
+                  <span className="text-emerald-300 tabular-nums">DLQ: {dlqCount} lỗi</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Mạng nội bộ:</span>
+                  <span className="text-slate-200">Tailscale Mesh</span>
+                </div>
+                <div className="pt-1">
+                  <a
+                    href="https://ntfy.sh/nhom7_crisis_alert_2026"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300 hover:underline"
+                  >
+                    <span>ntfy.sh/nhom7_crisis_alert_2026</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
 
           {user ? (
             <div className="hidden items-center gap-2 sm:flex">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-100">
-                <ShieldCheck className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-100">
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-400" strokeWidth={1.75} aria-hidden="true" />
                 <span>{user.username}</span>
                 <span className="rounded bg-blue-600 px-1.5 py-0.5 font-mono text-[10px] uppercase text-white">
                   {user.role}
@@ -106,9 +147,9 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors duration-150 hover:bg-slate-800 hover:text-white"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors duration-150 hover:bg-white/10 hover:text-white"
               >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <span>Thoát</span>
               </button>
             </div>
@@ -118,8 +159,9 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
               onClick={onOpenLogin}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors duration-150 hover:bg-amber-400 sm:text-sm"
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>Đăng nhập PR/Admin</span>
+              <LogIn className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="whitespace-nowrap sm:hidden">Đăng nhập</span>
+              <span className="hidden whitespace-nowrap sm:inline">Đăng nhập PR/Admin</span>
             </button>
           )}
 
@@ -129,16 +171,20 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
             aria-label={mobileOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-700 p-2 text-slate-200 hover:bg-slate-800 md:hidden"
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-white/15 p-2 text-slate-200 hover:bg-white/10 md:hidden"
           >
-            {mobileOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="border-b border-slate-800 bg-slate-900 px-4 py-3 shadow-lg md:hidden">
+        <div className="border-b border-white/10 bg-[#090F1C] px-4 py-3 shadow-lg md:hidden">
           <nav aria-label="Điều hướng di động" className="flex flex-col gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -151,17 +197,17 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
                   onClick={() => handleNavClick(item.id)}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium ${
                     isCurrent
-                      ? 'bg-slate-800 text-amber-400 border-l-4 border-amber-400'
-                      : 'text-slate-200 hover:bg-slate-800/70'
+                      ? 'border-l-2 border-amber-500 bg-white/5 text-amber-400'
+                      : 'text-slate-200 hover:bg-white/5'
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>{item.label}</span>
                 </button>
               );
             })}
             {user && (
-              <div className="mt-2 flex items-center justify-between border-t border-slate-800 pt-2">
+              <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2">
                 <span className="text-xs text-slate-300">
                   Đang đăng nhập: <strong className="text-white">{user.username}</strong> ({user.role})
                 </span>
@@ -171,7 +217,7 @@ export function Navbar({ activeView, onSelectView, user, onOpenLogin, onLogout, 
                     onLogout();
                     setMobileOpen(false);
                   }}
-                  className="cursor-pointer rounded-md bg-slate-800 px-2.5 py-1 text-xs font-medium text-red-300"
+                  className="cursor-pointer rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-rose-300"
                 >
                   Đăng xuất
                 </button>
