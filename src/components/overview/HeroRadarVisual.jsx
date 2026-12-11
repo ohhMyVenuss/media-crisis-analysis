@@ -17,7 +17,7 @@ export function HeroRadarVisual() {
 
   return (
     <div className="flex items-center justify-center">
-      <div className="h-[345px] w-full max-w-[490px] sm:h-[420px]">
+      <div className="h-[380px] w-full max-w-[540px] sm:h-[470px] lg:scale-110">
         <DotLottieReact
           src="/animations/hero-social.lottie"
           loop={!prefersReducedMotion}

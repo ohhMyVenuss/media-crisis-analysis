@@ -85,10 +85,10 @@ export function HeroRadarSection({ user, onSelectView, onOpenLogin }) {
         type="button"
         onClick={handleScrollToMetrics}
         aria-label="Cuộn xuống số liệu vận hành"
-        className="mx-auto mb-5 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-slate-400 transition-colors hover:text-white lg:absolute lg:bottom-6 lg:left-1/2 lg:mb-0 lg:-translate-x-1/2"
+        className="mx-auto mb-5 inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:text-white lg:absolute lg:bottom-6 lg:left-1/2 lg:mb-0 lg:-translate-x-1/2"
       >
         <span>Số liệu vận hành</span>
-        <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+        <ArrowDown className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
       </button>
     </section>
   );
