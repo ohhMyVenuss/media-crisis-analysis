@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useScrollReplay } from '../../hooks/useScrollReplay';
 
-const DURATION_MS = 1400;
+const DURATION_MS = 1350;
 
 function easeOutExpo(t) {
   return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
@@ -14,44 +15,30 @@ function formatMetricNumber(val, decimals, suffix) {
   return `${Math.round(safeVal).toLocaleString('en-US')}${suffix}`;
 }
 
-export function AnimatedMetricValue({ value, decimals = 0, suffix = '' }) {
+export function AnimatedMetricValue({
+  value,
+  decimals = 0,
+  suffix = '',
+  isVisible: controlledVisible,
+  reducedMotion: controlledReducedMotion,
+}) {
   const targetValue = Number.isFinite(Number(value)) ? Number(value) : 0;
-  const elementRef = useRef(null);
+  const fallback = useScrollReplay(0.35);
+  const isVisible = controlledVisible !== undefined ? controlledVisible : fallback.isVisible;
+  const reducedMotion =
+    controlledReducedMotion !== undefined ? controlledReducedMotion : fallback.reducedMotion;
+
   const currentValueRef = useRef(0);
-  const [hasEntered, setHasEntered] = useState(false);
-  const [displayValue, setDisplayValue] = useState(0);
+  const [displayValue, setDisplayValue] = useState(reducedMotion ? targetValue : 0);
 
   useEffect(() => {
-    const node = elementRef.current;
-    if (!node || hasEntered) return undefined;
-
-    if (typeof IntersectionObserver === 'undefined') {
-      setHasEntered(true);
+    if (!isVisible) {
+      currentValueRef.current = 0;
+      setDisplayValue(0);
       return undefined;
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setHasEntered(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.35 }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasEntered]);
-
-  useEffect(() => {
-    if (!hasEntered) return undefined;
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReducedMotion) {
+    if (reducedMotion) {
       currentValueRef.current = targetValue;
       setDisplayValue(targetValue);
       return undefined;
@@ -86,16 +73,21 @@ export function AnimatedMetricValue({ value, decimals = 0, suffix = '' }) {
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [hasEntered, targetValue]);
+  }, [isVisible, targetValue, reducedMotion]);
 
   return (
-    <span ref={elementRef} className="inline-block tabular-nums">
-      {formatMetricNumber(hasEntered ? displayValue : 0, decimals, suffix)}
+    <span
+      ref={controlledVisible === undefined ? fallback.ref : undefined}
+      className="inline-block tabular-nums"
+    >
+      {formatMetricNumber(isVisible ? displayValue : 0, decimals, suffix)}
     </span>
   );
 }
 
 export function LiveMetricsSection({ summary }) {
+  const { ref: sectionRef, isVisible, reducedMotion } = useScrollReplay(0.35);
+
   const metrics = [
     {
       label: 'Tổng bài đã thu thập',
@@ -103,7 +95,7 @@ export function LiveMetricsSection({ summary }) {
       decimals: 0,
       suffix: '',
       sublabel: 'Báo chí chính thống',
-      accent: 'text-slate-900',
+      accent: 'text-[#123458]',
     },
     {
       label: 'Cảnh báo ≥ 7 điểm',
@@ -111,15 +103,15 @@ export function LiveMetricsSection({ summary }) {
       decimals: 0,
       suffix: '',
       sublabel: 'Mức rủi ro cao',
-      accent: 'text-amber-600',
+      accent: 'text-[#C18652]',
     },
     {
       label: 'Tốc độ AI Local TB',
       value: summary?.avg_local_latency_sec ?? 0,
       decimals: 1,
       suffix: 's',
-      sublabel: 'Ollama cục bộ',
-      accent: 'text-blue-600',
+      sublabel: 'AI lọc cục bộ',
+      accent: 'text-[#4E8D9C]',
     },
     {
       label: 'Thẩm định Gemini API',
@@ -127,31 +119,65 @@ export function LiveMetricsSection({ summary }) {
       decimals: 1,
       suffix: 's',
       sublabel: 'Đối chiếu hai tầng',
-      accent: 'text-emerald-600',
+      accent: 'text-[#123458]',
+      dot: true,
     },
   ];
 
   return (
     <section
+      ref={sectionRef}
       id="live-metrics"
       aria-label="Số liệu vận hành thời gian thực"
-      className="border-b border-slate-200/80 bg-white py-16 md:py-20"
+      className="border-y border-[#E2E8F0] bg-white py-16 md:py-20"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 gap-8 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-slate-200/80">
-          {metrics.map((m) => (
-            <div key={m.label} className="text-left lg:px-8 first:lg:pl-0 last:lg:pr-0">
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                {m.label}
-              </p>
-              <p
-                className={`mt-2 font-mono text-4xl font-bold tracking-tight tabular-nums md:text-5xl ${m.accent}`}
+        <div className="grid grid-cols-2 gap-8 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0]">
+          {metrics.map((m, idx) => {
+            const transitionStyle = reducedMotion
+              ? undefined
+              : isVisible
+                ? {
+                    transitionDuration: '650ms',
+                    transitionDelay: `${idx * 90}ms`,
+                    transitionTimingFunction: 'ease-out',
+                  }
+                : {
+                    transitionDuration: '0ms',
+                    transitionDelay: '0ms',
+                  };
+
+            return (
+              <div
+                key={m.label}
+                style={transitionStyle}
+                className={`text-left transition-[opacity,transform] motion-reduce:translate-y-0 motion-reduce:opacity-100 motion-reduce:transition-none lg:px-8 first:lg:pl-0 last:lg:pr-0 ${
+                  isVisible ? 'translate-y-0 opacity-100' : 'translate-y-5 opacity-0'
+                }`}
               >
-                <AnimatedMetricValue value={m.value} decimals={m.decimals} suffix={m.suffix} />
-              </p>
-              <p className="mt-1 text-xs text-slate-400">{m.sublabel}</p>
-            </div>
-          ))}
+                <p className="text-xs font-medium uppercase tracking-wider text-[#475569]">
+                  {m.label}
+                </p>
+                <p
+                  className={`mt-2 font-mono text-4xl font-bold tracking-tight tabular-nums md:text-5xl ${m.accent}`}
+                >
+                  <AnimatedMetricValue
+                    value={m.value}
+                    decimals={m.decimals}
+                    suffix={m.suffix}
+                    isVisible={isVisible}
+                    reducedMotion={reducedMotion}
+                  />
+                </p>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#475569]">
+                  {m.dot && (
+                    <span className="h-2 w-2 rounded-full bg-[#85C79A]" aria-hidden="true" />
+                  )}
+                  <span>{m.sublabel}</span>
+                </p>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

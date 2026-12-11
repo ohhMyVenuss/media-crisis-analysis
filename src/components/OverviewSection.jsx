@@ -1,4 +1,5 @@
 import { AnalyticsVisualSection } from './overview/AnalyticsVisualSection';
+import { CoreFeaturesBento } from './overview/CoreFeaturesBento';
 import { DualChannelShowcase } from './overview/DualChannelShowcase';
 import { HeroRadarSection } from './overview/HeroRadarSection';
 import { HowItWorksInteractive } from './overview/HowItWorksInteractive';
@@ -13,23 +14,27 @@ export function OverviewSection({
 }) {
   return (
     <div>
-      <HeroRadarSection
-        user={user}
-        onSelectView={onSelectView}
-        onOpenLogin={onOpenLogin}
-      />
-
-      <LiveMetricsSection summary={summary} />
-
-      <div className="space-y-14 pt-14">
-        <DualChannelShowcase
+      <div className="space-y-14">
+        <HeroRadarSection
           user={user}
           onSelectView={onSelectView}
           onOpenLogin={onOpenLogin}
         />
 
-        <HowItWorksInteractive onSelectView={onSelectView} />
+        <LiveMetricsSection summary={summary} />
+      </div>
 
+      <DualChannelShowcase
+        user={user}
+        onSelectView={onSelectView}
+        onOpenLogin={onOpenLogin}
+      />
+
+      <CoreFeaturesBento />
+
+      <HowItWorksInteractive onSelectView={onSelectView} />
+
+      <div className="space-y-14 pt-14">
         <AnalyticsVisualSection summary={summary} />
 
         <InfraFooterStrip dlqCount={summary?.dlq_count ?? 0} />

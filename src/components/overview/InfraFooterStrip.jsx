@@ -26,7 +26,7 @@ export function InfraFooterStrip({ dlqCount = 0 }) {
   return (
     <section
       aria-label="Hạ tầng hệ thống và kênh cảnh báo"
-      className="border-t border-white/10 bg-[#090F1C] text-slate-300"
+      className="border-t border-white/10 bg-[#123458] text-[#E2E8F0]"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
@@ -36,10 +36,10 @@ export function InfraFooterStrip({ dlqCount = 0 }) {
               <span
                 key={item.label}
                 className={`inline-flex items-center gap-1.5 font-mono tabular-nums ${
-                  item.highlight ? 'text-emerald-400' : 'text-slate-300'
+                  item.highlight ? 'text-[#85C79A]' : 'text-[#E2E8F0]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5 text-[#4E8D9C]" strokeWidth={1.75} aria-hidden="true" />
                 <span>{item.label}</span>
               </span>
             );
@@ -47,19 +47,19 @@ export function InfraFooterStrip({ dlqCount = 0 }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400">Kênh ntfy:</span>
-          <code className="rounded border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-xs text-amber-300">
+          <span className="text-xs text-[#E2E8F0]">Kênh ntfy:</span>
+          <code className="rounded border border-white/15 bg-white/10 px-2.5 py-1 font-mono text-xs text-[#C18652]">
             {ntfyTopic}
           </code>
           <button
             type="button"
             onClick={handleCopy}
             aria-label="Sao chép liên kết kênh ntfy"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-white/10"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-white/20"
           >
             {copiedNtfy ? (
               <>
-                <Check className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
+                <Check className="h-3.5 w-3.5 text-[#85C79A]" strokeWidth={1.75} aria-hidden="true" />
                 <span>Đã copy</span>
               </>
             ) : (

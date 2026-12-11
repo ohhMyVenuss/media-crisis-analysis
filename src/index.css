@@ -5,15 +5,16 @@
   --font-sans: "Noto Sans", "Be Vietnam Pro", sans-serif;
   --font-mono: "Fira Code", monospace;
 
-  --color-navy-900: #0f172a;
-  --color-primary: #1e40af;
-  --color-secondary: #3b82f6;
-  --color-cta: #f59e0b;
-  --color-cta-hover: #d97706;
+  --color-navy-900: #123458;
+  --color-primary: #123458;
+  --color-secondary: #4e8d9c;
+  --color-success: #85c79a;
+  --color-cta: #c18652;
+  --color-cta-hover: #a87141;
   --color-background: #f8fafc;
   --color-surface: #ffffff;
   --color-border: #e2e8f0;
-  --color-text: #0f172a;
+  --color-text: #123458;
   --color-text-muted: #475569;
 }
 
@@ -31,7 +32,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid #4e8d9c;
     outline-offset: 2px;
   }
 }
@@ -42,7 +43,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(18, 52, 88, 0.55);
   backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -52,13 +53,13 @@ dialog::backdrop {
 input:is(:user-invalid, .user-invalid-fallback),
 select:is(:user-invalid, .user-invalid-fallback),
 textarea:is(:user-invalid, .user-invalid-fallback) {
-  border-color: #dc2626;
-  background-color: #fef2f2;
+  border-color: #c18652;
+  background-color: rgba(193, 134, 82, 0.08);
 }
 
 input:is(:user-valid, .user-valid-fallback),
 select:is(:user-valid, .user-valid-fallback) {
-  border-color: #16a34a;
+  border-color: #85c79a;
 }
 
 /* Accessible skip link */
@@ -67,7 +68,7 @@ select:is(:user-valid, .user-valid-fallback) {
   inset-block-start: -100px;
   inset-inline-start: 16px;
   z-index: 60;
-  background: #0f172a;
+  background: #123458;
   color: #ffffff;
   padding: 10px 16px;
   border-radius: 8px;
@@ -137,7 +138,7 @@ select:is(:user-valid, .user-valid-fallback) {
 .prose-draft h2,
 .prose-draft h3 {
   font-family: var(--font-heading);
-  color: #0f172a;
+  color: #123458;
   font-weight: 700;
   margin-top: 1rem;
   margin-bottom: 0.5rem;
@@ -153,7 +154,7 @@ select:is(:user-valid, .user-valid-fallback) {
 
 .prose-draft p,
 .prose-draft li {
-  color: #334155;
+  color: #475569;
   font-size: 0.9375rem;
   line-height: 1.65;
 }
@@ -202,6 +203,23 @@ select:is(:user-valid, .user-valid-fallback) {
   will-change: transform, opacity;
   @media (prefers-reduced-motion: no-preference) {
     animation: radar-node-ripple 3s ease-out infinite;
+  }
+}
+
+@keyframes sandbox-step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sandbox-step-enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: sandbox-step-enter 250ms ease-out both;
   }
 }
 

@@ -51,12 +51,12 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
   if (!isAdmin) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <div className="rounded-2xl border border-red-200 bg-white p-8 shadow-sm">
-          <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-red-600" aria-hidden="true" />
-          <h1 className="font-heading text-xl font-bold text-slate-900">
+        <div className="rounded-2xl border border-[#C18652]/40 bg-white p-8 shadow-sm">
+          <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-[#C18652]" aria-hidden="true" />
+          <h1 className="font-heading text-xl font-bold text-[#123458]">
             Chỉ Quản trị viên (role: admin) mới được truy cập
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-[#475569]">
             Tài khoản <code className="font-mono">{user ? user.role : 'public'}</code> bị giới hạn quyền thay đổi hạ tầng,
             nguồn RSS, từ khóa và ngưỡng báo động (tránh leo thang đặc quyền).
           </p>
@@ -64,7 +64,7 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
             <button
               type="button"
               onClick={onOpenLogin}
-              className="mt-5 cursor-pointer rounded-lg bg-amber-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400"
+              className="mt-5 cursor-pointer rounded-lg bg-[#C18652] px-5 py-2 text-sm font-semibold text-white hover:bg-[#C18652]/90"
             >
               Đăng nhập Admin
             </button>
@@ -155,11 +155,11 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-400">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#123458] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#C18652]">
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
             Admin Control Panel
           </span>
-          <h1 className="mt-1.5 font-heading text-2xl font-bold text-slate-900">
+          <h1 className="mt-1.5 font-heading text-2xl font-bold text-[#123458]">
             Quản trị Hạ tầng 5 Node, Từ khóa &amp; Phân quyền
           </h1>
         </div>
@@ -167,36 +167,36 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
         <button
           type="button"
           onClick={handleRetryDlq}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-xs font-semibold text-red-800 hover:bg-red-100"
+          className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#C18652]/40 bg-[#C18652]/15 px-4 py-2 text-xs font-semibold text-[#123458] hover:bg-[#C18652]/25"
         >
-          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          <RotateCcw className="h-4 w-4 text-[#C18652]" aria-hidden="true" />
           <span>Retry DLQ ({summary.dlq_count} tin lỗi)</span>
         </button>
       </div>
 
       {statusMsg && (
-        <div role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-medium text-green-800">
+        <div role="status" className="rounded-xl border border-[#85C79A]/50 bg-[#85C79A]/25 px-4 py-2.5 text-sm font-medium text-[#123458]">
           {statusMsg}
         </div>
       )}
 
       {/* 1. 5-Node Health Matrix */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 className="mb-4 flex items-center gap-2 font-heading text-base font-bold text-slate-900">
-          <Server className="h-5 w-5 text-blue-800" aria-hidden="true" />
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <h2 className="mb-4 flex items-center gap-2 font-heading text-base font-bold text-[#123458]">
+          <Server className="h-5 w-5 text-[#4E8D9C]" aria-hidden="true" />
           <span>Trạng thái Cụm 5 Node Ubuntu</span>
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {health.nodes.map((node) => (
-            <div key={node.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+            <div key={node.id} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-slate-900">{node.hostname}</span>
-                <span className="rounded-full bg-green-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-green-800">
+                <span className="font-mono text-xs font-bold text-[#123458]">{node.hostname}</span>
+                <span className="rounded-full bg-[#85C79A]/25 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#123458]">
                   {node.status.toUpperCase()}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-600">{node.role}</p>
-              <p className="mt-2 font-mono text-[11px] text-slate-500">
+              <p className="mt-1 text-xs text-[#475569]">{node.role}</p>
+              <p className="mt-2 font-mono text-[11px] text-[#475569]">
                 {node.ip} · {node.latency_ms}ms
               </p>
             </div>
@@ -206,14 +206,14 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
 
       {/* 2. Settings + Create Analyst User */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <form onSubmit={handleSaveSettings} className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="mb-4 flex items-center gap-2 font-heading text-base font-bold text-slate-900">
-            <RefreshCw className="h-5 w-5 text-blue-800" aria-hidden="true" />
+        <form onSubmit={handleSaveSettings} className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <h2 className="mb-4 flex items-center gap-2 font-heading text-base font-bold text-[#123458]">
+            <RefreshCw className="h-5 w-5 text-[#4E8D9C]" aria-hidden="true" />
             <span>Ngưỡng Báo động &amp; Chu kỳ Thu thập</span>
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="set-alert" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="set-alert" className="mb-1 block text-xs font-semibold text-[#475569]">
                 Ngưỡng bắn Telegram (1-10)
               </label>
               <input
@@ -223,11 +223,11 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
                 max={10}
                 value={settings.crisis_alert_threshold}
                 onChange={(e) => setSettings({ ...settings, crisis_alert_threshold: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 font-mono text-sm text-[#123458]"
               />
             </div>
             <div>
-              <label htmlFor="set-cloud" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="set-cloud" className="mb-1 block text-xs font-semibold text-[#475569]">
                 Ngưỡng gọi Gemini (1-10)
               </label>
               <input
@@ -237,11 +237,11 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
                 max={10}
                 value={settings.cloud_verify_threshold}
                 onChange={(e) => setSettings({ ...settings, cloud_verify_threshold: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 font-mono text-sm text-[#123458]"
               />
             </div>
             <div>
-              <label htmlFor="set-interval" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="set-interval" className="mb-1 block text-xs font-semibold text-[#475569]">
                 Chu kỳ Cron (phút)
               </label>
               <input
@@ -251,22 +251,22 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
                 max={60}
                 value={settings.collector_interval_min}
                 onChange={(e) => setSettings({ ...settings, collector_interval_min: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2 font-mono text-sm text-[#123458]"
               />
             </div>
           </div>
           <button
             type="submit"
-            className="mt-4 cursor-pointer rounded-lg bg-blue-800 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-900"
+            className="mt-4 cursor-pointer rounded-lg bg-[#123458] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4E8D9C]"
           >
             Lưu cấu hình
           </button>
         </form>
 
         {/* Create Analyst Account */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="mb-4 flex items-center gap-2 font-heading text-base font-bold text-slate-900">
-            <Users className="h-5 w-5 text-blue-800" aria-hidden="true" />
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <h2 className="mb-4 flex items-center gap-2 font-heading text-base font-bold text-[#123458]">
+            <Users className="h-5 w-5 text-[#4E8D9C]" aria-hidden="true" />
             <span>Cấp tài khoản Chuyên viên PR (Không mở tự đăng ký)</span>
           </h2>
           <form onSubmit={handleCreateUser} className="grid gap-2 sm:grid-cols-4">
@@ -278,7 +278,7 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
               placeholder="Username"
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              className="rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs text-[#123458]"
             />
             <input
               type="password"
@@ -288,20 +288,20 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
               placeholder="Mật khẩu (>=6)"
               value={newUserPass}
               onChange={(e) => setNewUserPass(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              className="rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs text-[#123458]"
             />
             <select
               aria-label="Vai trò tài khoản"
               value={newUserRole}
               onChange={(e) => setNewUserRole(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-2 text-xs text-[#123458]"
             >
               <option value="analyst">analyst (PR)</option>
               <option value="admin">admin</option>
             </select>
             <button
               type="submit"
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#C18652] px-3 py-2 text-xs font-semibold text-white hover:bg-[#C18652]/90"
             >
               <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Cấp TK</span>
@@ -312,10 +312,12 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
             {users.map((u) => (
               <span
                 key={u.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-xs text-slate-700"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 font-mono text-xs text-[#475569]"
               >
-                <strong>{u.username}</strong>
-                <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] text-blue-800">{u.role}</span>
+                <strong className="text-[#123458]">{u.username}</strong>
+                <span className="rounded bg-[#4E8D9C]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#123458]">
+                  {u.role}
+                </span>
               </span>
             ))}
           </div>
@@ -325,9 +327,9 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
       {/* 3. CRUD Keywords & RSS Sources */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Watch Keywords */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="mb-3 flex items-center gap-2 font-heading text-base font-bold text-slate-900">
-            <Tag className="h-5 w-5 text-blue-800" aria-hidden="true" />
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <h2 className="mb-3 flex items-center gap-2 font-heading text-base font-bold text-[#123458]">
+            <Tag className="h-5 w-5 text-[#4E8D9C]" aria-hidden="true" />
             <span>Từ khóa Theo dõi (BRAND / AREA)</span>
           </h2>
           <form onSubmit={handleAddKeyword} className="mb-4 flex flex-wrap gap-2">
@@ -338,13 +340,13 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
               placeholder="vd: ngộ độc, Quốc lộ 51..."
               value={newKeyword}
               onChange={(e) => setNewKeyword(e.target.value)}
-              className="min-w-[160px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              className="min-w-[160px] flex-1 rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs text-[#123458]"
             />
             <select
               aria-label="Phân loại từ khóa"
               value={newKwType}
               onChange={(e) => setNewKwType(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-2 text-xs text-[#123458]"
             >
               <option value="BRAND">BRAND (PR)</option>
               <option value="AREA">AREA (Đô thị)</option>
@@ -356,38 +358,38 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
               aria-label="Trọng số 1 đến 5"
               value={newKwWeight}
               onChange={(e) => setNewKwWeight(e.target.value)}
-              className="w-16 rounded-lg border border-slate-300 px-2.5 py-2 font-mono text-xs"
+              className="w-16 rounded-lg border border-[#E2E8F0] px-2.5 py-2 font-mono text-xs text-[#123458]"
             />
             <button
               type="submit"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#123458] px-3 py-2 text-xs font-semibold text-white hover:bg-[#4E8D9C]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thêm</span>
             </button>
           </form>
 
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[#F1F5F9]">
             {keywords.map((kw) => (
               <li key={kw.id} className="flex items-center justify-between py-2 text-xs">
                 <div className="flex items-center gap-2">
                   <span
                     className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                       kw.keyword_type === 'AREA'
-                        ? 'bg-amber-100 text-amber-900'
-                        : 'bg-indigo-100 text-indigo-800'
+                        ? 'bg-[#C18652]/15 text-[#123458]'
+                        : 'bg-[#4E8D9C]/15 text-[#123458]'
                     }`}
                   >
                     {kw.keyword_type || 'BRAND'}
                   </span>
-                  <span className="font-medium text-slate-900">{kw.keyword}</span>
-                  <span className="font-mono text-slate-500">w={kw.weight}</span>
+                  <span className="font-medium text-[#123458]">{kw.keyword}</span>
+                  <span className="font-mono text-[#475569]">w={kw.weight}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleDeleteKeyword(kw.id)}
                   aria-label={`Xóa từ khóa ${kw.keyword}`}
-                  className="cursor-pointer rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  className="cursor-pointer rounded p-1 text-[#475569] hover:bg-[#C18652]/15 hover:text-[#C18652]"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -397,8 +399,8 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
         </section>
 
         {/* RSS Sources */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="mb-3 font-heading text-base font-bold text-slate-900">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <h2 className="mb-3 font-heading text-base font-bold text-[#123458]">
             Nguồn báo RSS (Node 1 quét mỗi {settings.collector_interval_min} phút)
           </h2>
           <form onSubmit={handleAddSource} className="mb-4 flex flex-wrap gap-2">
@@ -409,7 +411,7 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
               placeholder="Tên báo"
               value={newRssName}
               onChange={(e) => setNewRssName(e.target.value)}
-              className="w-36 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              className="w-36 rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs text-[#123458]"
             />
             <input
               type="url"
@@ -418,29 +420,29 @@ export function AdminTab({ user, health, summary, onOpenLogin }) {
               placeholder="https://.../rss"
               value={newRssUrl}
               onChange={(e) => setNewRssUrl(e.target.value)}
-              className="min-w-[180px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              className="min-w-[180px] flex-1 rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs text-[#123458]"
             />
             <button
               type="submit"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#123458] px-3 py-2 text-xs font-semibold text-white hover:bg-[#4E8D9C]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thêm</span>
             </button>
           </form>
 
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[#F1F5F9]">
             {sources.map((src) => (
               <li key={src.id} className="flex items-center justify-between gap-2 py-2 text-xs">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-900">{src.name}</p>
-                  <p className="truncate font-mono text-[11px] text-slate-500">{src.rss_url}</p>
+                  <p className="truncate font-semibold text-[#123458]">{src.name}</p>
+                  <p className="truncate font-mono text-[11px] text-[#475569]">{src.rss_url}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleDeleteSource(src.id)}
                   aria-label={`Xóa nguồn ${src.name}`}
-                  className="cursor-pointer rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  className="cursor-pointer rounded p-1 text-[#475569] hover:bg-[#C18652]/15 hover:text-[#C18652]"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
