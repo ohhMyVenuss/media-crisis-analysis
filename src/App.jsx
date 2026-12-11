@@ -52,7 +52,7 @@ export function App() {
 
   const refreshData = useCallback(async () => {
     setLoading(true);
-    const data = await loadClusterSnapshot({ limit: 50 });
+    const data = await loadClusterSnapshot({ limit: 200 });
     setSnapshot(data);
     setLoading(false);
   }, []);
@@ -119,6 +119,8 @@ export function App() {
             summary={snapshot.summary}
             health={snapshot.health}
             articles={snapshot.articles}
+            loading={loading}
+            dataMode={snapshot.mode}
             onSelectView={selectView}
             onOpenLogin={() => setLoginOpen(true)}
             onSelectArticle={setSelectedArticle}

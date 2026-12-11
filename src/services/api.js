@@ -74,9 +74,10 @@ async function fetchJson(url, options = {}) {
 
 function normalizeSummary(raw) {
   const total = Number(raw?.total_articles ?? raw?.total ?? 0);
-  const pending = Number(raw?.pending_count ?? raw?.pending ?? 0);
+  const pending = Number(raw?.pending_count ?? raw?.queue_pending ?? raw?.pending ?? 0);
   const dlq = Number(raw?.dlq_count ?? raw?.dlq ?? 0);
   const crisis = Number(raw?.crisis_count ?? raw?.crisis ?? 0);
+  const sentimentRaw = raw?.sentiment_breakdown || raw?.sentiment_percent || {};
 
   return {
     total_articles: total,
@@ -87,9 +88,9 @@ function normalizeSummary(raw) {
     urban_alert_count: Number(raw?.urban_alert_count ?? Math.ceil(crisis * 0.55)),
     brand_alert_count: Number(raw?.brand_alert_count ?? Math.floor(crisis * 0.45)),
     sentiment_breakdown: {
-      negative: Number(raw?.sentiment_breakdown?.negative ?? raw?.negative_pct ?? 28),
-      neutral: Number(raw?.sentiment_breakdown?.neutral ?? raw?.neutral_pct ?? 54),
-      positive: Number(raw?.sentiment_breakdown?.positive ?? raw?.positive_pct ?? 18),
+      negative: Number(sentimentRaw.negative ?? sentimentRaw['Tiêu cực'] ?? raw?.negative_pct ?? 27.4),
+      neutral: Number(sentimentRaw.neutral ?? sentimentRaw['Trung lập'] ?? raw?.neutral_pct ?? 53.8),
+      positive: Number(sentimentRaw.positive ?? sentimentRaw['Tích cực'] ?? raw?.positive_pct ?? 18.8),
     },
     avg_local_latency_sec: Number(raw?.avg_local_latency_sec ?? 19.8),
     avg_cloud_latency_sec: Number(raw?.avg_cloud_latency_sec ?? 2.4),
@@ -97,51 +98,152 @@ function normalizeSummary(raw) {
   };
 }
 
+const LOCATION_PATTERNS = [
+  { name: 'TP.HCM', terms: ['tp.hcm', 'tp hcm', 'tp. hồ chí minh', 'thành phố hồ chí minh', 'sài gòn', 'tân sơn nhất', 'thủ đức'] },
+  { name: 'Hà Nội', terms: ['hà nội', 'nội bài', 'thủ đô'] },
+  { name: 'Đà Nẵng', terms: ['đà nẵng'] },
+  { name: 'Đồng Nai', terms: ['đồng nai', 'biên hòa', 'long thành', 'quốc lộ 51'] },
+  { name: 'Bình Dương', terms: ['bình dương', 'thủ dầu một', 'thuận an', 'dĩ an'] },
+  { name: 'Hải Phòng', terms: ['hải phòng'] },
+  { name: 'Cần Thơ', terms: ['cần thơ'] },
+  { name: 'Bà Rịa - Vũng Tàu', terms: ['bà rịa - vũng tàu', 'bà rịa', 'vũng tàu'] },
+  { name: 'Tây Ninh', terms: ['tây ninh'] },
+  { name: 'Long An', terms: ['long an'] },
+  { name: 'Ninh Bình', terms: ['ninh bình'] },
+  { name: 'Khánh Hòa', terms: ['khánh hòa', 'nha trang'] },
+  { name: 'Lâm Đồng', terms: ['lâm đồng', 'đà lạt'] },
+  { name: 'Thừa Thiên Huế', terms: ['thừa thiên huế', 'tp huế', 'tp. huế', 'xứ huế'] },
+  { name: 'Nghệ An', terms: ['nghệ an'] },
+  { name: 'Thanh Hóa', terms: ['thanh hóa'] },
+  { name: 'Quảng Ninh', terms: ['quảng ninh', 'hạ long'] },
+  { name: 'Bắc Ninh', terms: ['bắc ninh'] },
+  { name: 'Bình Thuận', terms: ['bình thuận', 'phan thiết'] },
+  { name: 'An Giang', terms: ['an giang'] },
+  { name: 'Kiên Giang', terms: ['kiên giang', 'phú quốc'] },
+  { name: 'Tiền Giang', terms: ['tiền giang'] },
+  { name: 'Đồng Tháp', terms: ['đồng tháp'] },
+  { name: 'Bến Tre', terms: ['bến tre'] },
+  { name: 'Vĩnh Long', terms: ['vĩnh long'] },
+  { name: 'Cà Mau', terms: ['cà mau'] },
+  { name: 'Đắk Lắk', terms: ['đắk lắk', 'buôn ma thuột'] },
+  { name: 'Gia Lai', terms: ['gia lai'] },
+  { name: 'Quảng Nam', terms: ['quảng nam', 'hội an'] },
+  { name: 'Quảng Ngãi', terms: ['quảng ngãi'] },
+  { name: 'Bình Định', terms: ['bình định', 'quy nhơn'] },
+  { name: 'Hà Tĩnh', terms: ['hà tĩnh'] },
+  { name: 'Hải Dương', terms: ['hải dương'] },
+  { name: 'Hưng Yên', terms: ['hưng yên'] },
+  { name: 'Vĩnh Phúc', terms: ['vĩnh phúc'] },
+  { name: 'Thái Nguyên', terms: ['thái nguyên'] },
+  { name: 'Phú Thọ', terms: ['phú thọ'] },
+  { name: 'Nam Định', terms: ['nam định'] },
+  { name: 'Thái Bình', terms: ['thái bình'] },
+  { name: 'Lào Cai', terms: ['lào cai', 'sa pa'] },
+];
+
+function extractLocation(a) {
+  if (a.location && a.location !== 'Không rõ') return a.location;
+  const titleText = String(a.title || '').toLowerCase();
+  const bodyText = `${a.risk_summary || ''} ${a.summary || ''}`.toLowerCase();
+
+  for (const loc of LOCATION_PATTERNS) {
+    if (loc.terms.some((term) => titleText.includes(term))) {
+      return loc.name;
+    }
+  }
+  for (const loc of LOCATION_PATTERNS) {
+    if (loc.terms.some((term) => bodyText.includes(term))) {
+      return loc.name;
+    }
+  }
+  return 'Không rõ';
+}
+
 function normalizeArticle(a) {
+  const detectedLocation = extractLocation(a);
+  const score = Number(a.crisis_score || 0);
+  const inferredChannel =
+    a.alert_channel ||
+    (score >= 7 && detectedLocation !== 'Không rõ'
+      ? 'BOTH'
+      : score >= 6 && detectedLocation !== 'Không rõ'
+        ? 'URBAN_SAFETY'
+        : score >= 7
+          ? 'BRAND_PR'
+          : 'NONE');
+
   return {
     ...a,
-    incident_type: a.incident_type || 'Khác',
-    location: a.location || 'Không rõ',
+    incident_type: a.incident_type || a.category || 'Khác',
+    location: detectedLocation,
     target_entity: a.target_entity || null,
-    brand_relevance: Number(a.brand_relevance ?? 0),
-    alert_channel:
-      a.alert_channel ||
-      (Number(a.crisis_score || 0) >= 7 ? 'BRAND_PR' : 'NONE'),
+    brand_relevance: Number(a.brand_relevance ?? (score >= 7 ? score : 0)),
+    alert_channel: inferredChannel,
     workflow_status: a.workflow_status || 'OPEN',
     handled_by: a.handled_by || null,
   };
 }
 
 export async function loadClusterSnapshot(filters = {}) {
-  const params = new URLSearchParams();
-  params.set('page', String(filters.page || 1));
-  params.set('limit', String(filters.limit || 25));
-  if (filters.q) params.set('q', filters.q);
-  if (filters.sentiment) params.set('sentiment', filters.sentiment);
-  if (filters.min_score) params.set('min_score', String(filters.min_score));
-  if (filters.location && filters.location !== 'ALL') params.set('location', filters.location);
-  if (filters.incident_type && filters.incident_type !== 'ALL') {
-    params.set('incident_type', filters.incident_type);
-  }
-  if (filters.alert_channel && filters.alert_channel !== 'ALL') {
-    params.set('alert_channel', filters.alert_channel);
-  }
+  const requestedLimit = Number(filters.limit || 25);
+  const pageLimit = Math.min(requestedLimit, 100);
+  const basePage = Number(filters.page || 1);
+
+  const buildParams = (pageNum) => {
+    const params = new URLSearchParams();
+    params.set('page', String(pageNum));
+    params.set('limit', String(pageLimit));
+    if (filters.q) params.set('q', filters.q);
+    if (filters.sentiment) params.set('sentiment', filters.sentiment);
+    if (filters.min_score) params.set('min_score', String(filters.min_score));
+    if (filters.location && filters.location !== 'ALL') params.set('location', filters.location);
+    if (filters.incident_type && filters.incident_type !== 'ALL') {
+      params.set('incident_type', filters.incident_type);
+    }
+    if (filters.alert_channel && filters.alert_channel !== 'ALL') {
+      params.set('alert_channel', filters.alert_channel);
+    }
+    return params;
+  };
 
   try {
-    const [summaryRes, articlesRes, healthRes] = await Promise.all([
+    const fetchPage2 = requestedLimit > 100 && basePage === 1;
+    const fetchHighSeverity = requestedLimit >= 100 && basePage === 1 && !filters.min_score;
+    const [summaryRes, articlesRes, articlesPage2Res, highSeverityRes, healthRes] = await Promise.all([
       fetchJson('/api/stats/summary'),
-      fetchJson(`/api/articles?${params.toString()}`),
+      fetchJson(`/api/articles?${buildParams(1).toString()}`),
+      fetchPage2
+        ? fetchJson(`/api/articles?${buildParams(2).toString()}`).catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] }),
+      fetchHighSeverity
+        ? fetchJson('/api/articles?page=1&limit=10&min_score=8').catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] }),
       fetchJson('/health').catch(() => DEMO_HEALTH),
     ]);
 
-    const items = Array.isArray(articlesRes)
+    const items1 = Array.isArray(articlesRes)
       ? articlesRes
       : articlesRes.items || articlesRes.articles || [];
+    const items2 = Array.isArray(articlesPage2Res)
+      ? articlesPage2Res
+      : articlesPage2Res.items || articlesPage2Res.articles || [];
+    const highItems = Array.isArray(highSeverityRes)
+      ? highSeverityRes
+      : highSeverityRes.items || highSeverityRes.articles || [];
+
+    const seenIds = new Set();
+    const mergedItems = [];
+    for (const item of [...items1, ...items2, ...highItems]) {
+      if (item && !seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        mergedItems.push(item);
+      }
+    }
 
     return {
       mode: 'live',
       summary: normalizeSummary(summaryRes),
-      articles: items.map(normalizeArticle),
+      articles: mergedItems.map(normalizeArticle),
       health: healthRes?.nodes ? healthRes : DEMO_HEALTH,
       error: null,
     };

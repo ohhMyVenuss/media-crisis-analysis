@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   Area,
   CartesianGrid,
@@ -10,6 +11,75 @@ import {
 } from 'recharts';
 import { DEMO_LOCATION_STATS, DEMO_TREND_SERIES } from '../../data/mockData';
 import { useScrollReplay } from '../../hooks/useScrollReplay';
+
+function parseTimestampAsLocal(isoStr) {
+  if (!isoStr) return null;
+  const raw = String(isoStr).trim();
+  // Backend Python datetime.utcnow() emits naive ISO strings without 'Z'
+  const hasTz = /Z|[+-]\d{2}:\d{2}$/.test(raw);
+  const normalized = hasTz ? raw : `${raw}Z`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function buildHourlyTrendFromArticles(articles) {
+  if (!Array.isArray(articles) || articles.length === 0) return [];
+
+  const buckets = new Map();
+
+  for (const art of articles) {
+    const dt = parseTimestampAsLocal(art.collected_at) || parseTimestampAsLocal(art.published_at);
+    if (!dt) continue;
+
+    // Bucket by local hour start
+    const hourDate = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), dt.getHours(), 0, 0, 0);
+    const key = hourDate.getTime();
+    const label = `${String(hourDate.getHours()).padStart(2, '0')}:00`;
+
+    if (!buckets.has(key)) {
+      buckets.set(key, { key, time: label, total: 0, crisis: 0 });
+    }
+    const entry = buckets.get(key);
+    entry.total += 1;
+    if (Number(art.crisis_score || 0) >= 7) {
+      entry.crisis += 1;
+    }
+  }
+
+  return Array.from(buckets.values())
+    .sort((a, b) => a.key - b.key)
+    .slice(-10)
+    .map(({ time, total, crisis }) => ({ time, total, crisis }));
+}
+
+function buildLocationStatsFromArticles(articles) {
+  if (!Array.isArray(articles) || articles.length === 0) return [];
+
+  const counts = new Map();
+  for (const art of articles) {
+    const loc = art.location;
+    if (!loc || loc === 'Không rõ') continue;
+
+    if (!counts.has(loc)) {
+      counts.set(loc, { name: loc, count: 0, crisisCount: 0 });
+    }
+    const item = counts.get(loc);
+    item.count += 1;
+    if (Number(art.crisis_score || 0) >= 4) {
+      item.crisisCount += 1;
+    }
+  }
+
+  return Array.from(counts.values())
+    .sort((a, b) => b.crisisCount - a.crisisCount || b.count - a.count)
+    .slice(0, 5)
+    .map((item) => ({
+      name: item.name,
+      count: item.crisisCount > 0 ? item.crisisCount : item.count,
+      totalMentions: item.count,
+      isCrisisCount: item.crisisCount > 0,
+    }));
+}
 
 function CustomTrendTooltip({ active, payload, label }) {
   if (!active || !payload || payload.length === 0) return null;
@@ -33,13 +103,23 @@ function CustomTrendTooltip({ active, payload, label }) {
   );
 }
 
-export function AnalyticsVisualSection({ summary }) {
+export function AnalyticsVisualSection({ summary, articles = [], dataMode = 'demo' }) {
   const { ref: sectionRef, isVisible, reducedMotion } = useScrollReplay(0.15);
   const neg = Number(summary?.sentiment_breakdown?.negative ?? 28);
   const neu = Number(summary?.sentiment_breakdown?.neutral ?? 54);
   const pos = Number(summary?.sentiment_breakdown?.positive ?? 18);
 
-  const maxLocationCount = Math.max(...DEMO_LOCATION_STATS.map((l) => l.count), 1);
+  const liveTrendSeries = useMemo(() => buildHourlyTrendFromArticles(articles), [articles]);
+  const liveLocationStats = useMemo(() => buildLocationStatsFromArticles(articles), [articles]);
+
+  const isLiveTrend = dataMode === 'live' && liveTrendSeries.length >= 2;
+  const isLiveLocation = dataMode === 'live' && liveLocationStats.length > 0;
+
+  const trendSeries = isLiveTrend ? liveTrendSeries : DEMO_TREND_SERIES;
+  const locationStats = isLiveLocation ? liveLocationStats : DEMO_LOCATION_STATS;
+
+  const maxCrisisInTrend = Math.max(...trendSeries.map((d) => Number(d.crisis || 0)), 4);
+  const maxLocationCount = Math.max(...locationStats.map((l) => l.count), 1);
 
   const revealStyle = reducedMotion
     ? undefined
@@ -62,14 +142,33 @@ export function AnalyticsVisualSection({ summary }) {
           isVisible ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
         }`}
       >
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#4E8D9C]">
-              PHÂN TÍCH DỮ LIỆU THỜI GIAN THỰC
-            </p>
-            <h2 className="mt-1.5 font-heading text-2xl font-bold tracking-tight text-[#123458]">
-              Biến động tin tức, sắc thái và điểm nóng theo địa bàn
-            </h2>
+        <div className="mx-auto mb-10 max-w-2xl text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#4E8D9C]">
+            PHÂN TÍCH DỮ LIỆU THỜI GIAN THỰC
+          </p>
+          <h2 className="mt-2 text-balance font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
+            Biến động tin tức, sắc thái và điểm nóng theo địa bàn
+          </h2>
+          <div className="mt-4 flex justify-center">
+            <span
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs tabular-nums ${
+                dataMode === 'live'
+                  ? 'border-[#85C79A]/50 bg-[#85C79A]/25 text-[#123458]'
+                  : 'border-[#E2E8F0] bg-white text-[#475569]'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  dataMode === 'live' ? 'bg-[#85C79A]' : 'bg-[#C18652]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {dataMode === 'live'
+                  ? `LIVE · ${articles.length} bản tin gần nhất`
+                  : 'Dữ liệu Demo trực quan'}
+              </span>
+            </span>
           </div>
         </div>
 
@@ -139,7 +238,7 @@ export function AnalyticsVisualSection({ summary }) {
 
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={DEMO_TREND_SERIES} margin={{ top: 10, right: 6, left: -14, bottom: 0 }}>
+                <ComposedChart data={trendSeries} margin={{ top: 10, right: 6, left: -14, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dualTotalGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#4E8D9C" stopOpacity={0.24} />
@@ -155,6 +254,7 @@ export function AnalyticsVisualSection({ summary }) {
                   />
                   <YAxis
                     yAxisId="left"
+                    allowDecimals={false}
                     tick={{ fontSize: 12, fill: '#475569' }}
                     axisLine={false}
                     tickLine={false}
@@ -163,7 +263,7 @@ export function AnalyticsVisualSection({ summary }) {
                     yAxisId="right"
                     orientation="right"
                     allowDecimals={false}
-                    domain={[0, 8]}
+                    domain={[0, Math.ceil(maxCrisisInTrend * 1.25)]}
                     tick={{ fontSize: 12, fill: '#C18652' }}
                     axisLine={false}
                     tickLine={false}
@@ -202,11 +302,11 @@ export function AnalyticsVisualSection({ summary }) {
                 </h3>
                 <p className="text-xs text-[#475569]">Xếp hạng mật độ sự cố theo tỉnh thành</p>
               </div>
-              <span className="font-mono text-xs text-[#475569]">Top 05</span>
+              <span className="font-mono text-xs text-[#475569]">Top 0{locationStats.length}</span>
             </div>
 
             <div className="space-y-4 pt-1">
-              {DEMO_LOCATION_STATS.map((loc, index) => {
+              {locationStats.map((loc, index) => {
                 const rank = String(index + 1).padStart(2, '0');
                 const pct = Math.round((loc.count / maxLocationCount) * 100);
                 const barColor =

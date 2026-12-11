@@ -240,11 +240,11 @@ export function HowItWorksInteractive({ onSelectView }) {
         }`}
       >
         {/* Header */}
-        <div className="mb-10">
+        <div className="mx-auto mb-12 max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#4E8D9C]">
             QUY TRÌNH VẬN HÀNH
           </p>
-          <h2 className="mt-2 max-w-2xl text-balance font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
+          <h2 className="mt-2 text-balance font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
             Cách chúng tôi phục vụ đối với từng nhu cầu
           </h2>
         </div>

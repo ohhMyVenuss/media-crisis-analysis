@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export function useScrollReplay<T extends HTMLElement = HTMLDivElement>(enterThreshold = 0.15) {
-  const ref = useRef<T | null>(null);
+  const [element, setElement] = useState<T | null>(null);
+  const ref = useCallback((node: T | null) => {
+    setElement(node);
+  }, []);
+
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -24,8 +28,7 @@ export function useScrollReplay<T extends HTMLElement = HTMLDivElement>(enterThr
       return undefined;
     }
 
-    const node = ref.current;
-    if (!node) return undefined;
+    if (!element) return undefined;
 
     if (typeof IntersectionObserver === 'undefined') {
       setIsVisible(true);
@@ -50,9 +53,9 @@ export function useScrollReplay<T extends HTMLElement = HTMLDivElement>(enterThr
       { threshold: thresholds }
     );
 
-    observer.observe(node);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, [enterThreshold, reducedMotion]);
+  }, [element, enterThreshold, reducedMotion]);
 
   return {
     ref,
