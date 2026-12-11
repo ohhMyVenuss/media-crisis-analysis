@@ -170,6 +170,41 @@ select:is(:user-valid, .user-valid-fallback) {
   margin: 1rem 0;
 }
 
+/* Minimalist Intelligence Radar animations (compositor-only, opt-in motion) */
+@keyframes radar-sweep-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes radar-node-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.radar-sweep-rotator {
+  will-change: transform;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: radar-sweep-rotate 9s linear infinite;
+  }
+}
+
+.radar-node-ripple {
+  will-change: transform, opacity;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: radar-node-ripple 3s ease-out infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
