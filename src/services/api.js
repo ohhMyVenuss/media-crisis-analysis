@@ -7,6 +7,7 @@ import {
   DEMO_SUMMARY,
   DEMO_USERS,
 } from '../data/mockData';
+import { PR_DAILY_BRIEFS, PR_DEFAULT_KEYWORDS, PR_DEMO_CLUSTERS } from '../data/prMockData';
 
 const TOKEN_STORAGE_KEY = 'nhom7_auth_token';
 const USER_STORAGE_KEY = 'nhom7_auth_user';
@@ -181,6 +182,9 @@ function normalizeArticle(a) {
     alert_channel: inferredChannel,
     workflow_status: a.workflow_status || 'OPEN',
     handled_by: a.handled_by || null,
+    handled_at: a.handled_at || null,
+    media_velocity: Number(a.media_velocity || 1),
+    event_cluster_key: a.event_cluster_key || null,
   };
 }
 
@@ -202,6 +206,9 @@ export async function loadClusterSnapshot(filters = {}) {
     }
     if (filters.alert_channel && filters.alert_channel !== 'ALL') {
       params.set('alert_channel', filters.alert_channel);
+    }
+    if (filters.workflow_status && filters.workflow_status !== 'ALL') {
+      params.set('workflow_status', filters.workflow_status);
     }
     return params;
   };
@@ -258,6 +265,29 @@ export async function loadClusterSnapshot(filters = {}) {
   }
 }
 
+export async function verifySession() {
+  const { token, user } = getSavedAuth();
+  if (!token) return null;
+  if (token === 'demo-jwt-token') {
+    return import.meta.env.DEV ? user : null;
+  }
+  try {
+    const res = await fetchJson('/api/auth/me');
+    const verifiedUser = {
+      username: res.username || user?.username,
+      role: res.role || user?.role || 'analyst',
+    };
+    saveAuth(token, verifiedUser);
+    return verifiedUser;
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) {
+      clearAuth();
+      return null;
+    }
+    return user;
+  }
+}
+
 export async function loginAccount(username, password) {
   // Hỗ trợ đăng nhập API thật, đồng thời cho phép test phân quyền Demo khi chạy standalone
   try {
@@ -274,7 +304,12 @@ export async function loginAccount(username, password) {
       analyst_01: { pass: 'Nhom7Analyst@2026', role: 'analyst' },
     };
     const match = demoCredentials[username];
-    if (match && match.pass === password && err.status !== 401 && err.status !== 403) {
+    const allowDemoOnAuthError = import.meta.env.DEV;
+    if (
+      match &&
+      match.pass === password &&
+      (allowDemoOnAuthError || (err.status !== 401 && err.status !== 403))
+    ) {
       const user = { username, role: match.role };
       saveAuth('demo-jwt-token', user);
       return { mode: 'demo', user };
@@ -283,17 +318,29 @@ export async function loginAccount(username, password) {
   }
 }
 
-export async function updateArticleWorkflow(articleId, workflowStatus, username) {
+export async function updateArticleWorkflow(articleId, workflowStatus, username, note = '') {
   try {
     return await fetchJson(`/api/admin/articles/${articleId}/workflow`, {
       method: 'PUT',
-      body: JSON.stringify({ workflow_status: workflowStatus, handled_by: username }),
+      body: JSON.stringify({ workflow_status: workflowStatus, handled_by: username, note }),
     });
   } catch (err) {
     if ((err.status === 401 || err.status === 403) && getSavedAuth().token !== 'demo-jwt-token') {
       throw err;
     }
-    return { id: articleId, workflow_status: workflowStatus, handled_by: username, demo: true };
+    return {
+      id: articleId,
+      workflow_status: workflowStatus,
+      handled_by: username,
+      note,
+      handled_at: new Date().toLocaleString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+      }),
+      demo: true,
+    };
   }
 }
 
@@ -345,7 +392,160 @@ export async function adminRequest(path, method, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
-    if (err.status === 401 || err.status === 403) throw err;
+    if ((err.status === 401 || err.status === 403) && getSavedAuth().token !== 'demo-jwt-token') {
+      throw err;
+    }
     return { ok: true, demo: true, ...(body || {}) };
   }
+}
+
+export async function loadPrKeywords() {
+  try {
+    const res = await fetchJson('/api/admin/keywords');
+    const list = Array.isArray(res) ? res : res.items || [];
+    if (list.length > 0) {
+      return list.map((kw, idx) => ({
+        id: kw.id || idx + 1,
+        keyword: kw.keyword,
+        keyword_type: (kw.keyword_type || 'BRAND').toUpperCase(),
+        threshold: Number(kw.threshold ?? (Number(kw.weight || 3) >= 4 ? 7 : 6)),
+        weight: Number(kw.weight ?? 3),
+        is_active: kw.is_active !== false,
+      }));
+    }
+  } catch {
+    // Fallback below
+  }
+  return PR_DEFAULT_KEYWORDS;
+}
+
+export async function loadDailyBriefs() {
+  try {
+    const res = await fetchJson('/api/admin/reports/daily-briefs');
+    const items = Array.isArray(res) ? res : res.items || [];
+    if (items.length > 0) return items;
+  } catch {
+    // Fallback below
+  }
+  return PR_DAILY_BRIEFS;
+}
+
+export async function loadDailyBriefContent(briefItem) {
+  if (!briefItem) return '';
+  try {
+    const res = await fetchJson(`/api/admin/reports/${encodeURIComponent(briefItem.filename)}`);
+    return res.content || res.markdown || briefItem.content || '';
+  } catch {
+    return briefItem.content || '';
+  }
+}
+
+export async function triggerGenerateDraft(cluster) {
+  try {
+    const res = await fetchJson(`/api/admin/articles/${cluster.id}/report`, { method: 'POST' });
+    if (res.content || res.markdown) {
+      return res.content || res.markdown;
+    }
+  } catch {
+    // Fallback below
+  }
+  return `# DỰ THẢO THÔNG CÁO PHẢN HỒI NHANH (CỤM #${cluster.id})
+
+- **Mã cụm:** \`${cluster.event_cluster_key}\`
+- **Mức độ đánh giá:** **${Number(cluster.brand_relevance).toFixed(1)} / 10** · Tốc độ lan truyền: **${cluster.media_velocity} đầu báo**
+- **Địa bàn / Đối tượng:** ${cluster.location} · ${cluster.target_entity || 'Chưa xác định'}
+
+---
+
+## 1. Thông điệp Xác minh & Phản hồi Dự kiến
+Đơn vị đã ghi nhận thông tin liên quan đến sự vụ *"${cluster.title}"* và đang phối hợp với các bên liên quan để xác minh chi tiết, đảm bảo minh bạch thông tin tới khách hàng và cộng đồng.
+
+## 2. Hành động Điều phối Đề xuất
+1. Theo dõi thêm diễn biến lan truyền từ ${cluster.lead_source} và các tòa soạn liên quan.
+2. Cập nhật trạng thái \`ACK\` hoặc \`RESOLVED\` ngay khi hoàn tất phản hồi nội bộ.`;
+}
+
+export function buildPrClustersFromArticles(articles = [], keywords = PR_DEFAULT_KEYWORDS) {
+  const relevant = (articles || []).filter(
+    (a) =>
+      a.alert_channel === 'BRAND_PR' ||
+      a.alert_channel === 'BOTH' ||
+      Number(a.brand_relevance || 0) >= 6 ||
+      a.cloud_verified
+  );
+
+  if (relevant.length === 0) {
+    return PR_DEMO_CLUSTERS;
+  }
+
+  const grouped = new Map();
+  for (const art of relevant) {
+    const key = art.event_cluster_key || `cluster_${art.id}`;
+    const textBlob = `${art.title || ''} ${art.summary || ''} ${art.target_entity || ''}`.toLowerCase();
+    const matchedKw = keywords.find((k) => k.is_active && textBlob.includes(k.keyword.toLowerCase()));
+
+    const scoreNum = Number(art.brand_relevance || art.crisis_score || 6);
+    const existing = grouped.get(key);
+    const timeFormatted = art.collected_at
+      ? new Date(art.collected_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      : 'Vừa xong';
+
+    const articleEntry = {
+      id: art.id,
+      source_name: art.source_name || 'Báo chí',
+      published_time: timeFormatted,
+      title: art.title,
+      url: art.url || '#',
+    };
+
+    if (!existing) {
+      grouped.set(key, {
+        id: art.id,
+        event_cluster_key: key,
+        title: art.title,
+        brand_relevance: Number(scoreNum.toFixed(1)),
+        crisis_score: Number(art.crisis_score || Math.round(scoreNum)),
+        entity_type: matchedKw?.keyword_type || (art.alert_channel === 'URBAN_SAFETY' ? 'AREA' : 'BRAND'),
+        matched_keyword: matchedKw?.keyword || art.category || 'khủng hoảng',
+        target_entity: art.target_entity || art.location || 'Thương hiệu / Tổ chức',
+        location: art.location || 'Không rõ',
+        incident_type: art.incident_type || 'Thương hiệu - Tổ chức',
+        lead_source: art.source_name || 'VnExpress',
+        media_velocity: Number(art.media_velocity || 1),
+        collected_at: art.collected_at || new Date().toISOString(),
+        cloud_verified: Boolean(art.cloud_verified || scoreNum >= 8),
+        workflow_status: art.workflow_status || 'OPEN',
+        handled_by: art.handled_by || null,
+        handled_at: art.handled_at || null,
+        report_filename: art.cloud_verified || scoreNum >= 8 ? `crisis_article_${art.id}.md` : null,
+        ai_summary: art.risk_summary || art.summary || '',
+        gemini_assessment: art.cloud_verified
+          ? `Thẩm định chéo Gemini API xác nhận rủi ro mức ${Number(scoreNum).toFixed(1)}/10. ${art.recommendation || ''}`
+          : null,
+        report_markdown: art.cloud_press_draft || null,
+        articles_in_cluster: [articleEntry],
+        sla_history: [
+          {
+            time: timeFormatted,
+            actor: 'Hệ thống AI (Node 3)',
+            action: art.workflow_status || 'OPEN',
+            note: `Ghi nhận sự vụ mức ${Number(scoreNum).toFixed(1)}/10 từ ${art.source_name}`,
+          },
+        ],
+      });
+    } else {
+      existing.articles_in_cluster.push(articleEntry);
+      existing.media_velocity = Math.max(
+        existing.media_velocity,
+        existing.articles_in_cluster.length
+      );
+      if (scoreNum > existing.brand_relevance) {
+        existing.brand_relevance = Number(scoreNum.toFixed(1));
+      }
+    }
+  }
+
+  return Array.from(grouped.values()).sort(
+    (a, b) => b.brand_relevance - a.brand_relevance || b.media_velocity - a.media_velocity
+  );
 }

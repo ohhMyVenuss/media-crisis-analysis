@@ -13,6 +13,7 @@ import {
   getSavedAuth,
   loadClusterSnapshot,
   updateArticleWorkflow,
+  verifySession,
 } from './services/api';
 
 function getInitialViewFromHash() {
@@ -56,6 +57,14 @@ export function App() {
     const data = await loadClusterSnapshot({ limit: 200 });
     setSnapshot(data);
     setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    verifySession().then((verifiedUser) => {
+      if (verifiedUser !== undefined) {
+        setUser(verifiedUser);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -172,6 +181,7 @@ export function App() {
         onClose={() => setLoginOpen(false)}
         onSuccess={(loggedInUser) => {
           setUser(loggedInUser);
+          refreshData();
           if (activeView === 'overview') {
             selectView(loggedInUser.role === 'admin' ? 'admin' : 'pr');
           }
