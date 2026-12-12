@@ -214,17 +214,15 @@ export function HighSeverityAlertsSection({
     >
       <div className="mx-auto max-w-6xl px-6">
         {/* Header Section */}
-        <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C18652]">
-              TÍN HIỆU NÓNG MỚI NHẤT
-            </p>
-            <h2 className="mt-2 font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
-              Cảnh báo mức độ nghiêm trọng cao
-            </h2>
-          </div>
+        <div className="mx-auto mb-10 max-w-2xl text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C18652]">
+            TÍN HIỆU NÓNG MỚI NHẤT
+          </p>
+          <h2 className="mt-2 text-balance font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
+            Cảnh báo mức độ nghiêm trọng cao
+          </h2>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
             <div className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3.5 py-1.5 text-xs text-slate-600">
               <span
                 className="h-2 w-2 shrink-0 rounded-full bg-[#85C79A] animate-pulse motion-reduce:animate-none"

@@ -274,7 +274,7 @@ export async function loginAccount(username, password) {
       analyst_01: { pass: 'Nhom7Analyst@2026', role: 'analyst' },
     };
     const match = demoCredentials[username];
-    if (match && match.pass === password && (err.status === 404 || !err.status)) {
+    if (match && match.pass === password && err.status !== 401 && err.status !== 403) {
       const user = { username, role: match.role };
       saveAuth('demo-jwt-token', user);
       return { mode: 'demo', user };
@@ -290,7 +290,9 @@ export async function updateArticleWorkflow(articleId, workflowStatus, username)
       body: JSON.stringify({ workflow_status: workflowStatus, handled_by: username }),
     });
   } catch (err) {
-    if (err.status === 401 || err.status === 403) throw err;
+    if ((err.status === 401 || err.status === 403) && getSavedAuth().token !== 'demo-jwt-token') {
+      throw err;
+    }
     return { id: articleId, workflow_status: workflowStatus, handled_by: username, demo: true };
   }
 }

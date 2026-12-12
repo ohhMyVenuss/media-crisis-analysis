@@ -1,383 +1,623 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookmarkCheck, Check, Copy, MapPin, RefreshCw, Search, ShieldAlert, SlidersHorizontal } from 'lucide-react';
-import { ChannelBadge, CrisisScoreBadge } from './CrisisBadge';
+import {
+  CITIZEN_CATEGORY_TABS,
+  CITIZEN_EXTRA_DEMO_ARTICLES,
+  PROVINCES_63,
+  QUICK_PROVINCES,
+  formatDisplayLocation,
+  formatRelativeTime,
+  matchesProvince,
+  resolveCitizenCategory,
+  shouldShowRiskBadge,
+} from '../data/citizenNewsData';
+import { useScrollReplay } from '../hooks/useScrollReplay';
 
-const SAVED_FILTER_KEY = 'nhom7_urban_saved_filters';
+const SAVED_PROVINCE_KEY = 'nhom7_citizen_province';
+const TELEGRAM_GROUP_URL = 'https://t.me/+kCfbIT2dT5wxYjJl';
+
+function getInitialProvince() {
+  try {
+    const saved = localStorage.getItem(SAVED_PROVINCE_KEY);
+    if (saved && (saved === 'Toàn quốc' || PROVINCES_63.includes(saved))) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return 'TP.HCM';
+}
+
+function getScoreBadgeClasses(score) {
+  if (Number(score) >= 8.5) {
+    return 'bg-[#C18652]/20 text-[#123458] border border-[#C18652]/45';
+  }
+  return 'bg-[#4E8D9C]/15 text-[#123458] border border-[#4E8D9C]/35';
+}
 
 export function UrbanRadarTab({
-  articles,
-  summary,
-  loading,
-  error,
-  onRefresh,
+  articles = [],
+  loading = false,
   onSelectArticle,
-  autoRefresh,
-  onToggleAutoRefresh,
 }) {
-  const [selectedLocation, setSelectedLocation] = useState('ALL');
-  const [selectedIncident, setSelectedIncident] = useState('ALL');
+  const [selectedProvince, setSelectedProvince] = useState(getInitialProvince);
   const [searchQuery, setSearchQuery] = useState('');
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [copiedTg, setCopiedTg] = useState(false);
+  const [activeCategory, setActiveCategory] = useState('Tất cả');
+  const [visibleCategoryCount, setVisibleCategoryCount] = useState(6);
+
+  const tier1Replay = useScrollReplay(0.08);
+  const tier2Replay = useScrollReplay(0.08);
+  const tier3Replay = useScrollReplay(0.08);
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(SAVED_FILTER_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.location) setSelectedLocation(parsed.location);
-        if (parsed.incident) setSelectedIncident(parsed.incident);
-      }
-    } catch {
-      // Ignore storage read failure
-    }
-  }, []);
-
-  const locations = useMemo(() => {
-    const set = new Set(articles.map((a) => a.location).filter((loc) => loc && loc !== 'Không rõ'));
-    return ['ALL', ...Array.from(set)];
-  }, [articles]);
-
-  const incidentTypes = useMemo(() => {
-    const base = ['Cháy nổ', 'Giao thông', 'Ngập lụt', 'Y tế - Ngộ độc', 'An ninh - Lừa đảo', 'Khác'];
-    const extras = articles.map((a) => a.incident_type).filter(Boolean);
-    return ['ALL', ...Array.from(new Set([...base, ...extras]))];
-  }, [articles]);
-
-  const filteredArticles = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return articles.filter((a) => {
-      if (selectedLocation !== 'ALL' && a.location !== selectedLocation) return false;
-      if (selectedIncident !== 'ALL' && a.incident_type !== selectedIncident) return false;
-      if (q) {
-        const hay = `${a.title} ${a.summary} ${a.location} ${a.source_name}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [articles, selectedLocation, selectedIncident, searchQuery]);
-
-  const hotUrbanAlerts = useMemo(
-    () =>
-      filteredArticles
-        .filter((a) => a.crisis_score >= 6 && (a.alert_channel === 'URBAN_SAFETY' || a.alert_channel === 'BOTH'))
-        .slice(0, 4),
-    [filteredArticles]
-  );
-
-  const handleSaveDefaultFilter = () => {
-    try {
-      localStorage.setItem(
-        SAVED_FILTER_KEY,
-        JSON.stringify({ location: selectedLocation, incident: selectedIncident })
-      );
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 2000);
+      localStorage.setItem(SAVED_PROVINCE_KEY, selectedProvince);
     } catch {
       // Ignore storage write failure
     }
+  }, [selectedProvince]);
+
+  const handleSelectProvince = (province) => {
+    setSelectedProvince(province);
   };
 
-  const telegramCmd =
-    selectedLocation !== 'ALL' ? `/theodoi ${selectedLocation}` : '/theodoi Giao thông';
+  // Gộp thêm dữ liệu mẫu đa lĩnh vực khi backend offline (chỉ khi số lượng tin gốc ít)
+  const normalizedPool = useMemo(() => {
+    const base = Array.isArray(articles) ? articles : [];
+    const combined = base.length <= 12
+      ? [...base, ...CITIZEN_EXTRA_DEMO_ARTICLES.filter((ex) => !base.some((b) => b.id === ex.id))]
+      : base;
 
-  const handleCopyTelegram = async () => {
-    try {
-      await navigator.clipboard.writeText(telegramCmd);
-      setCopiedTg(true);
-      setTimeout(() => setCopiedTg(false), 1800);
-    } catch {
-      // Ignore clipboard failure
+    return [...combined].sort((a, b) => {
+      const ta = new Date(a.collected_at || 0).getTime() || 0;
+      const tb = new Date(b.collected_at || 0).getTime() || 0;
+      return tb - ta;
+    });
+  }, [articles]);
+
+  // Lọc theo từ khóa tìm kiếm nếu người dân nhập ở Tầng 1
+  const searchFilteredPool = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return normalizedPool;
+    return normalizedPool.filter((a) => {
+      const hay = `${a.title || ''} ${a.summary || ''} ${a.location || ''} ${a.source_name || ''} ${a.category || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [normalizedPool, searchQuery]);
+
+  // Tầng 2 — Cột trái: Tin mới tại địa phương (tối đa 5 tin, tự bổ sung tin toàn quốc nếu địa phương < 3 tin)
+  const { localFeed, hasNationalFallbackNote } = useMemo(() => {
+    if (selectedProvince === 'Toàn quốc') {
+      return {
+        localFeed: searchFilteredPool.slice(0, 5),
+        hasNationalFallbackNote: false,
+      };
     }
+
+    const exactMatches = searchFilteredPool.filter((a) => matchesProvince(a, selectedProvince));
+    if (exactMatches.length >= 3) {
+      return {
+        localFeed: exactMatches.slice(0, 5),
+        hasNationalFallbackNote: false,
+      };
+    }
+
+    const matchedIds = new Set(exactMatches.map((a) => a.id));
+    const supplements = searchFilteredPool
+      .filter((a) => !matchedIds.has(a.id))
+      .slice(0, Math.max(0, 5 - exactMatches.length));
+
+    return {
+      localFeed: [...exactMatches, ...supplements],
+      hasNationalFallbackNote: supplements.length > 0,
+    };
+  }, [searchFilteredPool, selectedProvince]);
+
+  // Tầng 2 — Cột phải: Top 5 tin nóng nhất trên cả nước
+  const nationalHotAlerts = useMemo(() => {
+    return [...searchFilteredPool]
+      .sort((a, b) => {
+        const diffScore = Number(b.crisis_score || 0) - Number(a.crisis_score || 0);
+        if (diffScore !== 0) return diffScore;
+        const ta = new Date(a.collected_at || 0).getTime() || 0;
+        const tb = new Date(b.collected_at || 0).getTime() || 0;
+        return tb - ta;
+      })
+      .slice(0, 5);
+  }, [searchFilteredPool]);
+
+  // Tầng 3 — Đếm số tin theo từng lĩnh vực
+  const categoryCounts = useMemo(() => {
+    const counts = {
+      'Tất cả': searchFilteredPool.length,
+      'Xã hội': 0,
+      'Kinh tế': 0,
+      'Đô thị & Giao thông': 0,
+      'Pháp luật': 0,
+      'Giải trí': 0,
+    };
+    for (const item of searchFilteredPool) {
+      const cat = resolveCitizenCategory(item);
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [searchFilteredPool]);
+
+  const categoryArticles = useMemo(() => {
+    if (activeCategory === 'Tất cả') return searchFilteredPool;
+    return searchFilteredPool.filter((a) => resolveCitizenCategory(a) === activeCategory);
+  }, [searchFilteredPool, activeCategory]);
+
+  const visibleCategoryArticles = useMemo(
+    () => categoryArticles.slice(0, visibleCategoryCount),
+    [categoryArticles, visibleCategoryCount]
+  );
+
+  const handleSelectCategory = (tab) => {
+    setActiveCategory(tab);
+    setVisibleCategoryCount(6);
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      {/* Header & Refresh Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="bg-[#F8FAFC] text-[#123458]">
+      {/* TẦNG 1 — Header Biên tập, Bộ chọn Địa phương & Hướng dẫn Kênh Telegram */}
+      <section
+        ref={tier1Replay.ref}
+        className={`mx-auto max-w-6xl px-6 pt-12 pb-10 transition-all ${
+          tier1Replay.isVisible
+            ? 'translate-y-0 opacity-100 duration-500 ease-out'
+            : 'translate-y-4 opacity-0 duration-0'
+        }`}
+      >
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C18652]/15 px-2.5 py-0.5 text-xs font-semibold text-[#123458]">
-            <MapPin className="h-3.5 w-3.5 text-[#C18652]" aria-hidden="true" />
-            Truy cập công khai (Public Radar)
-          </span>
-          <h1 className="mt-1.5 font-heading text-2xl font-bold text-[#123458]">
-            Radar Sự cố Đô thị, Cháy nổ &amp; Giao thông theo Địa bàn
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#4E8D9C]">
+            CỔNG THÔNG TIN CỘNG ĐỒNG
+          </p>
+          <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
+            Tin tức Địa phương &amp; Điểm nóng Đáng chú ý
           </h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            Cập nhật tự động từ báo chí chính thống, bóc tách địa điểm và mức độ nghiêm trọng cho người dân &amp; đội vận tải.
+          <p className="mt-2 max-w-2xl text-slate-600">
+            Tổng hợp và tóm tắt nhanh diễn biến tại khu vực bạn sinh sống cùng các tin nóng toàn quốc
+            từ báo chí chính thống.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569]">
-            <input
-              type="checkbox"
-              checked={autoRefresh}
-              onChange={onToggleAutoRefresh}
-              className="h-4 w-4 rounded border-[#E2E8F0] accent-[#123458]"
-            />
-            <span>Tự làm mới (30s)</span>
-          </label>
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#123458] transition-colors hover:bg-[#F1F5F9]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>Làm mới</span>
-          </button>
-        </div>
-      </div>
+        {/* Khối Điều hướng 2 cột */}
+        <div className="mt-8 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+          {/* Cột trái (7 cột) — Bộ chọn Địa phương sinh sống */}
+          <div className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-6 lg:col-span-7">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  KHU VỰC ĐANG THEO DÕI
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#4E8D9C]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#85C79A]" aria-hidden="true" />
+                  Tự động ghi nhớ lựa chọn
+                </span>
+              </div>
 
-      {/* Error Fallback Banner (Never show blank white screen) */}
-      {error && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C18652]/40 bg-[#C18652]/15 px-4 py-3 text-xs text-[#123458]"
-        >
-          <span>
-            <strong>Chế độ Demo:</strong> {error}
-          </span>
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="cursor-pointer rounded-md bg-[#C18652] px-3 py-1 font-semibold text-white hover:bg-[#C18652]/90"
-          >
-            Thử kết nối lại
-          </button>
-        </div>
-      )}
+              <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                <label className="sr-only" htmlFor="citizen-search-input">
+                  Tìm kiếm từ khóa hoặc tuyến đường
+                </label>
+                <input
+                  id="citizen-search-input"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm từ khóa, tuyến đường, sự kiện..."
+                  className="flex-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-2.5 text-sm text-[#123458] placeholder:text-slate-400 focus:border-[#4E8D9C] focus:outline-none"
+                />
 
-      {/* KPI Row (4 cards max) */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-[#475569]">Tổng tin theo dõi</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#123458]">
-            {loading ? '—' : summary.total_articles}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-[#475569]">Cảnh báo Đô thị</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#C18652]">
-            {loading ? '—' : summary.urban_alert_count}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-[#475569]">Tin khớp bộ lọc hiện tại</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#4E8D9C]">
-            {filteredArticles.length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-[#475569]">Chờ AI xử lý</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#475569]">
-            {loading ? '—' : summary.pending_count}
-          </p>
-        </div>
-      </div>
+                <label className="sr-only" htmlFor="citizen-province-select">
+                  Chọn Tỉnh hoặc Thành phố
+                </label>
+                <select
+                  id="citizen-province-select"
+                  value={selectedProvince}
+                  onChange={(e) => handleSelectProvince(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-2.5 text-sm font-semibold text-[#123458] focus:border-[#4E8D9C] focus:outline-none sm:w-56"
+                >
+                  <option value="Toàn quốc">Toàn quốc (63 tỉnh thành)</option>
+                  {PROVINCES_63.map((province) => (
+                    <option key={province} value={province}>
+                      {province}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-      {/* Filter Bar + Save to localStorage + Telegram Quick Subscribe */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-        <div className="grid gap-3 md:grid-cols-12">
-          <div className="md:col-span-4">
-            <label htmlFor="urban-search" className="mb-1 block text-xs font-semibold text-[#475569]">
-              Tìm tuyến đường / từ khóa sự cố
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#475569]" aria-hidden="true" />
-              <input
-                id="urban-search"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="vd: Quốc lộ 51, ngập, ngộ độc..."
-                className="w-full rounded-lg border border-[#E2E8F0] py-2 pl-9 pr-3 text-sm text-[#123458] focus:border-[#4E8D9C] focus:outline-none"
-              />
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-400">Chọn nhanh:</span>
+              {QUICK_PROVINCES.map((province) => {
+                const isActive = selectedProvince === province;
+                return (
+                  <button
+                    key={province}
+                    type="button"
+                    onClick={() => handleSelectProvince(province)}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#123458] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {province}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="md:col-span-3">
-            <label htmlFor="urban-location" className="mb-1 block text-xs font-semibold text-[#475569]">
-              Tỉnh / Thành phố / Địa bàn
-            </label>
-            <select
-              id="urban-location"
-              value={selectedLocation}
-              onChange={(e) => setSelectedLocation(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#123458] focus:border-[#4E8D9C] focus:outline-none"
-            >
-              {locations.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc === 'ALL' ? 'Tất cả địa bàn' : loc}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Cột phải (5 cột) — Hướng dẫn tham gia Nhóm Telegram nhận tin mới */}
+          <div className="flex flex-col justify-between rounded-3xl border border-[#C18652]/35 bg-gradient-to-br from-[#C18652]/[0.11] via-white to-[#4E8D9C]/[0.07] p-6 lg:col-span-5">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C18652]">
+                CẬP NHẬT TỨC THỜI QUA TELEGRAM
+              </p>
+              <h2 className="mt-1.5 font-heading text-lg font-bold text-[#123458]">
+                Nhận tin nóng ngay khi vừa xuất bản
+              </h2>
 
-          <div className="md:col-span-3">
-            <label htmlFor="urban-incident" className="mb-1 block text-xs font-semibold text-[#475569]">
-              Loại sự cố
-            </label>
-            <select
-              id="urban-incident"
-              value={selectedIncident}
-              onChange={(e) => setSelectedIncident(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#123458] focus:border-[#4E8D9C] focus:outline-none"
-            >
-              {incidentTypes.map((t) => (
-                <option key={t} value={t}>
-                  {t === 'ALL' ? 'Mọi loại sự cố' : t}
-                </option>
-              ))}
-            </select>
-          </div>
+              <ol className="mt-3 space-y-1.5 text-xs leading-relaxed text-slate-600">
+                <li>
+                  <span className="font-mono font-bold text-[#123458]">01.</span> Bấm nút tham gia
+                  bên dưới để mở kênh cộng đồng trên ứng dụng Telegram.
+                </li>
+                <li>
+                  <span className="font-mono font-bold text-[#123458]">02.</span> Chọn{' '}
+                  <strong className="font-semibold text-[#123458]">
+                    Join Group (Tham gia nhóm)
+                  </strong>{' '}
+                  để kích hoạt nhận thông báo tự động.
+                </li>
+                <li>
+                  <span className="font-mono font-bold text-[#123458]">03.</span> Theo dõi bản tin
+                  tóm tắt ngắn gọn kèm link bài gốc mỗi khi có diễn biến mới.
+                </li>
+              </ol>
+            </div>
 
-          <div className="flex items-end md:col-span-2">
-            <button
-              type="button"
-              onClick={handleSaveDefaultFilter}
-              className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                savedNotice
-                  ? 'border-[#85C79A]/50 bg-[#85C79A]/25 text-[#123458]'
-                  : 'border-[#4E8D9C]/40 bg-[#4E8D9C]/10 text-[#123458] hover:bg-[#4E8D9C]/20'
-              }`}
-            >
-              {savedNotice ? (
-                <>
-                  <BookmarkCheck className="h-4 w-4 text-[#123458]" aria-hidden="true" />
-                  <span>Đã lưu khu vực</span>
-                </>
-              ) : (
-                <>
-                  <SlidersHorizontal className="h-4 w-4 text-[#4E8D9C]" aria-hidden="true" />
-                  <span>Lưu mặc định</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3 text-xs text-[#475569]">
-          <span>
-            Muốn nhận tin đẩy tự động qua Telegram đúng khu vực đang chọn? Nhắn lệnh cho Bot:
-          </span>
-          <button
-            type="button"
-            onClick={handleCopyTelegram}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#123458] px-2.5 py-1 font-mono text-xs text-white hover:bg-[#4E8D9C]"
-          >
-            <span>{telegramCmd}</span>
-            {copiedTg ? <Check className="h-3.5 w-3.5 text-[#85C79A]" /> : <Copy className="h-3.5 w-3.5" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Hot Urban Alerts */}
-      {hotUrbanAlerts.length > 0 && (
-        <section aria-label="Điểm nóng sự cố đô thị">
-          <h2 className="mb-3 flex items-center gap-2 font-heading text-base font-bold text-[#123458]">
-            <ShieldAlert className="h-5 w-5 text-[#C18652]" aria-hidden="true" />
-            <span>Điểm nóng Sự cố cần chú ý di chuyển</span>
-          </h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            {hotUrbanAlerts.map((art) => (
-              <button
-                key={art.id}
-                type="button"
-                onClick={() => onSelectArticle(art)}
-                className="flex cursor-pointer flex-col justify-between rounded-xl border border-[#C18652]/35 bg-white p-4 text-left shadow-xs transition-all hover:border-[#C18652] hover:shadow-md"
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <a
+                href={TELEGRAM_GROUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-full bg-[#123458] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#4E8D9C]"
               >
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <CrisisScoreBadge score={art.crisis_score} workflowStatus={art.workflow_status} />
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#123458]">
-                      <MapPin className="h-3.5 w-3.5 text-[#4E8D9C]" aria-hidden="true" />
-                      {art.location}
-                    </span>
-                  </div>
-                  <h3 className="font-heading text-sm font-bold text-[#123458]">{art.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">{art.recommendation}</p>
-                </div>
-                <div className="mt-3 flex items-center justify-between text-xs text-[#475569]">
-                  <span>{art.incident_type}</span>
-                  <span className="font-semibold text-[#123458]">Xem chi tiết &rarr;</span>
-                </div>
-              </button>
-            ))}
+                Tham gia nhóm Telegram →
+              </a>
+              <span className="text-xs font-medium text-slate-500">Miễn phí · Tin chọn lọc</span>
+            </div>
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* Responsive Table (Skeleton or Data) */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
-          <h2 id="urban-table-caption" className="font-heading text-base font-bold text-[#123458]">
-            Bảng tin Thời gian thực theo Địa bàn
+      {/* TẦNG 2 — Bố cục 2 cột: Tin mới tại Địa phương & Tin nóng nhất Cả nước */}
+      <section
+        ref={tier2Replay.ref}
+        className={`mx-auto grid max-w-6xl grid-cols-1 items-start gap-8 border-t border-slate-200/70 px-6 py-12 transition-all lg:grid-cols-12 ${
+          tier2Replay.isVisible
+            ? 'translate-y-0 opacity-100 duration-500 ease-out'
+            : 'translate-y-4 opacity-0 duration-0'
+        }`}
+      >
+        {/* Cột trái (7 cột) — Tin mới tại địa phương */}
+        <div className="lg:col-span-7">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C18652]">
+            CẬP NHẬT ĐỊA PHƯƠNG
+          </p>
+          <h2 className="mt-1 font-heading text-2xl font-bold text-[#123458]">
+            {selectedProvince === 'Toàn quốc'
+              ? 'Tin mới nhất trên toàn quốc'
+              : `Tin mới nhất tại ${selectedProvince}`}
           </h2>
-          <span className="font-mono text-xs text-[#475569]">{filteredArticles.length} bản tin</span>
+
+          {hasNationalFallbackNote && (
+            <p className="mt-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs text-slate-500">
+              Hiển thị thêm tin đáng chú ý toàn quốc do địa phương chưa có nhiều biến động mới.
+            </p>
+          )}
+
+          {loading ? (
+            <div className="mt-6 space-y-4">
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-36 animate-pulse rounded-2xl border border-slate-200/80 bg-slate-200/70"
+                />
+              ))}
+            </div>
+          ) : localFeed.length === 0 ? (
+            <div className="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 text-sm text-slate-600">
+              Không tìm thấy bài viết khớp với từ khóa hiện tại. Bạn có thể xóa từ khóa tìm kiếm để
+              xem lại toàn bộ bản tin mới.
+            </div>
+          ) : (
+            <div className="mt-6 space-y-4">
+              {localFeed.map((article) => {
+                const categoryLabel = resolveCitizenCategory(article);
+                const showRisk = shouldShowRiskBadge(article);
+                const displayLoc = formatDisplayLocation(article.location);
+
+                return (
+                  <article
+                    key={article.id}
+                    onClick={() => onSelectArticle?.(article)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectArticle?.(article);
+                      }
+                    }}
+                    tabIndex={0}
+                    role="button"
+                    className="group cursor-pointer rounded-2xl border border-slate-200/80 bg-white p-5 transition-all hover:border-[#4E8D9C]/60"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#C18652]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#123458]">
+                          {displayLoc}
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                          {categoryLabel}
+                        </span>
+                        {showRisk && (
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${getScoreBadgeClasses(
+                              article.crisis_score
+                            )}`}
+                          >
+                            {Number(article.crisis_score).toFixed(1)}/10
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="font-mono text-xs tabular-nums text-slate-400">
+                        {formatRelativeTime(article.collected_at)}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2.5 text-base font-bold leading-snug text-[#123458] transition-colors group-hover:text-[#4E8D9C] md:text-lg">
+                      {article.title}
+                    </h3>
+
+                    <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">
+                      {article.summary}
+                    </p>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                      <span className="text-slate-400">{article.source_name}</span>
+                      <span className="font-semibold text-[#123458] transition-colors group-hover:text-[#4E8D9C]">
+                        Xem tóm tắt AI →
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {loading ? (
-          <div className="space-y-3 p-5">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-12 w-full animate-pulse rounded-lg bg-[#F1F5F9]" />
-            ))}
-          </div>
-        ) : filteredArticles.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#475569]">
-            Không có bài báo nào khớp bộ lọc hiện tại. Thử chọn lại <strong>Tất cả địa bàn</strong> hoặc xóa ô tìm kiếm.
-          </div>
-        ) : (
-          <div
-            tabIndex={0}
-            role="region"
-            aria-labelledby="urban-table-caption"
-            className="table-wrapper responsive-stacked max-h-[540px]"
-          >
-            <table className="text-left text-sm">
-              <thead className="bg-[#F1F5F9] text-xs font-semibold uppercase tracking-wide text-[#475569]">
-                <tr>
-                  <th className="border-b border-[#E2E8F0] px-4 py-3">Mức độ</th>
-                  <th className="border-b border-[#E2E8F0] px-4 py-3">Địa bàn</th>
-                  <th className="border-b border-[#E2E8F0] px-4 py-3">Loại sự cố</th>
-                  <th className="border-b border-[#E2E8F0] px-4 py-3">Tiêu đề &amp; Tóm tắt rủi ro</th>
-                  <th className="border-b border-[#E2E8F0] px-4 py-3">Luồng</th>
-                  <th className="border-b border-[#E2E8F0] px-4 py-3">Nguồn</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {filteredArticles.map((art) => (
-                  <tr
-                    key={art.id}
-                    onClick={() => onSelectArticle(art)}
-                    className="cursor-pointer transition-colors hover:bg-[#F8FAFC]"
-                  >
-                    <td data-label="Mức độ" className="whitespace-nowrap px-4 py-3.5 align-top">
-                      <CrisisScoreBadge score={art.crisis_score} workflowStatus={art.workflow_status} />
-                    </td>
-                    <td data-label="Địa bàn" className="whitespace-nowrap px-4 py-3.5 align-top font-medium text-[#123458]">
-                      {art.location}
-                    </td>
-                    <td data-label="Loại sự cố" className="whitespace-nowrap px-4 py-3.5 align-top text-[#475569]">
-                      {art.incident_type}
-                    </td>
-                    <td data-label="Tiêu đề" className="px-4 py-3.5 align-top">
-                      <p className="font-heading font-semibold text-[#123458]">{art.title}</p>
-                      <p className="mt-1 text-xs text-[#475569]">{art.risk_summary}</p>
-                    </td>
-                    <td data-label="Luồng" className="whitespace-nowrap px-4 py-3.5 align-top">
-                      <ChannelBadge channel={art.alert_channel} />
-                    </td>
-                    <td data-label="Nguồn" className="whitespace-nowrap px-4 py-3.5 align-top text-xs text-[#475569]">
-                      {art.source_name}
-                    </td>
-                  </tr>
+        {/* Cột phải (5 cột) — Tin nóng nhất Cả nước */}
+        <div className="lg:col-span-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E8D9C]">
+            TÂM ĐIỂM TOÀN QUỐC
+          </p>
+          <h2 className="mt-1 font-heading text-2xl font-bold text-[#123458]">
+            Tin nóng nhất trên cả nước
+          </h2>
+
+          <div className="mt-6 overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_12px_32px_-12px_rgba(18,52,88,0.06)] divide-y divide-slate-200/70">
+            {loading ? (
+              <div className="space-y-4 p-5">
+                {[0, 1, 2, 3, 4].map((idx) => (
+                  <div key={idx} className="h-16 animate-pulse rounded-xl bg-slate-200/70" />
                 ))}
-              </tbody>
-            </table>
+              </div>
+            ) : nationalHotAlerts.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500">
+                Chưa có tin nóng nổi bật khớp với từ khóa tìm kiếm.
+              </div>
+            ) : (
+              nationalHotAlerts.map((article, idx) => {
+                const rank = String(idx + 1).padStart(2, '0');
+                const showRisk = shouldShowRiskBadge(article);
+                const categoryLabel = resolveCitizenCategory(article);
+                const displayLoc = formatDisplayLocation(article.location);
+
+                return (
+                  <div
+                    key={article.id}
+                    onClick={() => onSelectArticle?.(article)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectArticle?.(article);
+                      }
+                    }}
+                    tabIndex={0}
+                    role="button"
+                    className="group flex cursor-pointer items-start gap-3.5 p-5 transition-colors hover:bg-slate-50/90"
+                  >
+                    <span className="pt-0.5 font-mono text-sm font-bold tabular-nums text-[#C18652]">
+                      {rank}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <h3 className="line-clamp-2 text-sm font-bold leading-snug text-[#123458] transition-colors group-hover:text-[#4E8D9C]">
+                        {article.title}
+                      </h3>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        {showRisk ? (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-mono font-bold tabular-nums ${getScoreBadgeClasses(
+                              article.crisis_score
+                            )}`}
+                          >
+                            {Number(article.crisis_score).toFixed(1)}/10
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+                            {categoryLabel}
+                          </span>
+                        )}
+                        <span>{displayLoc}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{article.source_name}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      </section>
+
+      {/* TẦNG 3 — Khám phá Tin tức theo Lĩnh vực */}
+      <section
+        ref={tier3Replay.ref}
+        className={`border-t border-slate-200/70 bg-white py-16 transition-all ${
+          tier3Replay.isVisible
+            ? 'translate-y-0 opacity-100 duration-500 ease-out'
+            : 'translate-y-4 opacity-0 duration-0'
+        }`}
+      >
+        <div className="mx-auto max-w-6xl px-6">
+          <h2 className="font-heading text-2xl font-bold tracking-tight text-[#123458] md:text-3xl">
+            Khám phá theo lĩnh vực quan tâm
+          </h2>
+
+          {/* Thanh Tab Lĩnh vực */}
+          <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Lọc tin theo lĩnh vực">
+            {CITIZEN_CATEGORY_TABS.map((tab) => {
+              const isActive = activeCategory === tab;
+              const count = categoryCounts[tab] ?? 0;
+
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleSelectCategory(tab)}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-[#123458] text-white'
+                      : 'border border-slate-200/80 bg-[#F8FAFC] text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <span>{tab}</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      isActive ? 'text-slate-300' : 'text-slate-400'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Lưới thẻ bài viết */}
+          {loading ? (
+            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2, 3, 4, 5].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-52 animate-pulse rounded-2xl border border-slate-200/80 bg-slate-200/70"
+                />
+              ))}
+            </div>
+          ) : visibleCategoryArticles.length === 0 ? (
+            <div className="mt-8 rounded-2xl border border-slate-200/80 bg-[#F8FAFC] p-8 text-center text-sm text-slate-500">
+              Chưa có bài viết nào trong lĩnh vực này khớp với bộ lọc tìm kiếm hiện tại.
+            </div>
+          ) : (
+            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {visibleCategoryArticles.map((article) => {
+                const categoryLabel = resolveCitizenCategory(article);
+                const showRisk = shouldShowRiskBadge(article);
+                const displayLoc = formatDisplayLocation(article.location);
+
+                return (
+                  <article
+                    key={article.id}
+                    onClick={() => onSelectArticle?.(article)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectArticle?.(article);
+                      }
+                    }}
+                    tabIndex={0}
+                    role="button"
+                    className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200/80 bg-[#F8FAFC]/60 p-5 transition-all hover:border-[#4E8D9C]/55 hover:bg-white"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                            {categoryLabel}
+                          </span>
+                          {displayLoc !== 'Toàn quốc' && (
+                            <span className="rounded-full bg-[#C18652]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#123458]">
+                              {displayLoc}
+                            </span>
+                          )}
+                          {showRisk && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${getScoreBadgeClasses(
+                                article.crisis_score
+                              )}`}
+                            >
+                              {Number(article.crisis_score).toFixed(1)}/10
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                          {formatRelativeTime(article.collected_at)}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-3 line-clamp-2 text-base font-bold leading-snug text-[#123458] transition-colors group-hover:text-[#4E8D9C]">
+                        {article.title}
+                      </h3>
+
+                      <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-600">
+                        {article.summary}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-3 text-xs">
+                      <span className="text-slate-500">{article.source_name}</span>
+                      <span className="font-semibold text-[#123458] transition-colors group-hover:text-[#4E8D9C]">
+                        Đọc phân tích →
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {visibleCategoryCount < categoryArticles.length && (
+            <div className="mt-10 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCategoryCount((prev) => prev + 6)}
+                className="cursor-pointer rounded-full border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-[#123458] transition-colors hover:bg-slate-50"
+              >
+                Xem thêm tin khác
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

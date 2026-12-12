@@ -4,7 +4,6 @@ import { DualChannelShowcase } from './overview/DualChannelShowcase';
 import { HeroRadarSection } from './overview/HeroRadarSection';
 import { HighSeverityAlertsSection } from './overview/HighSeverityAlertsSection';
 import { HowItWorksInteractive } from './overview/HowItWorksInteractive';
-import { InfraFooterStrip } from './overview/InfraFooterStrip';
 import { LiveMetricsSection } from './overview/LiveMetricsSection';
 import { NewsSourcesSection } from './overview/NewsSourcesSection';
 import { TeamSection } from './overview/TeamSection';
@@ -53,10 +52,7 @@ export function OverviewSection({
         <AnalyticsVisualSection summary={summary} articles={articles} dataMode={dataMode} />
       </div>
 
-      <div>
-        <TeamSection />
-        <InfraFooterStrip dlqCount={summary?.dlq_count ?? 0} />
-      </div>
+      <TeamSection />
     </div>
   );
 }

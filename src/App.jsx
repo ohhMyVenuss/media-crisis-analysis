@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminTab } from './components/AdminTab';
 import { ArticleModal } from './components/ArticleModal';
+import { Footer } from './components/Footer';
 import { LoginDialog } from './components/LoginDialog';
 import { Navbar } from './components/Navbar';
 import { OverviewSection } from './components/OverviewSection';
@@ -161,32 +162,10 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#E2E8F0] bg-white py-6 text-xs text-[#475569]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <p>
-            <strong className="font-heading text-[#123458]">Nhóm 7 — Lớp 24IT</strong> · Hệ thống Thu thập Đa luồng &amp;
-            Cảnh báo Khủng hoảng Truyền thông bằng AI Cục bộ (5 Node Ubuntu Server).
-          </p>
-          <div className="flex flex-wrap items-center gap-4 font-mono">
-            <a
-              href="/health"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#123458] hover:text-[#4E8D9C] hover:underline"
-            >
-              /health
-            </a>
-            <a
-              href="https://ntfy.sh/nhom7_crisis_alert_2026"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#123458] hover:text-[#4E8D9C] hover:underline"
-            >
-              ntfy.sh/nhom7_crisis_alert_2026
-            </a>
-          </div>
-        </div>
-      </footer>
+      <Footer
+        dlqCount={snapshot.summary?.dlq_count ?? 0}
+        onSelectView={selectView}
+      />
 
       <LoginDialog
         open={loginOpen}
