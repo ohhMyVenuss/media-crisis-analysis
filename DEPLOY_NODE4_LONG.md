@@ -17,7 +17,7 @@ Frontend đã chuẩn hóa đầy đủ dữ liệu và header theo đặc tả 
 - `GET / POST /api/admin/users` -> chỉ `admin` (`analyst` nhận `403`).
 - `GET /api/stats/summary` -> đọc `urban_alert_count`, `brand_alert_count`, `avg_local_latency_sec`, `avg_cloud_latency_sec`, `sentiment_percent`.
 
-> **Lưu ý về thư mục `public/animations/`:** Hiện chứa 3 file (`.mp4` và `.lottie`, tổng ~1.2 MB, không có `.mp3` và chưa được sử dụng trong `src/`). Đã thêm `public/animations` vào `.dockerignore` để giữ nguyên trong Git nhưng **không đóng gói vào Docker image production**.
+> **Lưu ý về thư mục `public/animations/`:** Thư mục này chứa 3 file hoạt họa của trang Overview (`Business Analytics.mp4`, `Mobile Notification.mp4`, `hero-social.lottie` — tổng ~1.2 MB). Tất cả đều được giữ trong `dist/animations/` khi build và được `nginx.conf` phục vụ kèm cache tĩnh 7 ngày.
 
 ---
 

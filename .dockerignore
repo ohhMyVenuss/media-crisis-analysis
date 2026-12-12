@@ -5,5 +5,3 @@ dist
 .env.*
 *.log
 .DS_Store
-# Unused static animation assets (~1.2 MB); keep in Git but exclude from production Docker image
-public/animations
