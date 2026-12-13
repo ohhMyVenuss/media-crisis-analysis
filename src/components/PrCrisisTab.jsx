@@ -156,8 +156,22 @@ export function PrCrisisTab({
   }, [prSnapshot, articles]);
 
   const dailyBriefs = useMemo(() => {
-    if (serverDailyBriefs.length > 0) return serverDailyBriefs;
-    return buildBrandPersonalizedBriefs(effectiveSourceArticles, keywords, activeBrandName);
+    const clientBriefs = buildBrandPersonalizedBriefs(
+      effectiveSourceArticles,
+      keywords,
+      activeBrandName
+    );
+    if (serverDailyBriefs.length === 0) return clientBriefs;
+
+    const merged = new Map(clientBriefs.map((b) => [b.filename, b]));
+    for (const srv of serverDailyBriefs) {
+      if (srv?.filename) {
+        merged.set(srv.filename, srv);
+      }
+    }
+    return Array.from(merged.values()).sort((a, b) =>
+      String(b.filename).localeCompare(String(a.filename))
+    );
   }, [serverDailyBriefs, effectiveSourceArticles, keywords, activeBrandName]);
 
   useEffect(() => {

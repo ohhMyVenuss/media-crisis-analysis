@@ -645,31 +645,28 @@ export function buildPrClustersFromArticles(articles = [], keywords = []) {
   );
 }
 
-export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brandLabel = 'Thương hiệu') {
-  const effectiveKeywords = (
-    Array.isArray(keywords) && keywords.length > 0 ? keywords : PR_DEFAULT_KEYWORDS
-  ).filter((k) => k.is_active !== false);
+function toLocalDateKey(dateInput) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const todayFilename = `daily_brief_${y}${m}${d}.md`;
+function buildSingleDayBrandBrief({ dateObj, dayArticles = [], effectiveKeywords = [], brandLabel = 'Thương hiệu' }) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  const filename = `daily_brief_${y}${m}${d}.md`;
   const dateLabel = `${d}/${m}/${y}`;
-
-  const cutoffMs = now.getTime() - 24 * 60 * 60 * 1000;
-  const recent24h = (articles || []).filter((a) => {
-    if (!a?.collected_at) return true;
-    const ts = new Date(a.collected_at).getTime();
-    return Number.isNaN(ts) || ts >= cutoffMs;
-  });
 
   const brandMentions = [];
   const prHotspots = [];
   const negativeBrandImpacts = [];
   const competitorMentions = [];
 
-  for (const art of recent24h) {
+  for (const art of dayArticles) {
     const matchedKw = matchArticleToBrandProfile(art, effectiveKeywords);
     if (!matchedKw) continue;
     const kwType = (matchedKw.keyword_type || 'BRAND').toUpperCase();
@@ -695,11 +692,11 @@ export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brand
   const neuCount = brandMentions.filter((x) => x.sentiment === 'Trung lập').length;
   const negCount = brandMentions.filter((x) => x.sentiment === 'Tiêu cực').length;
 
-  // 1. Truyền thông báo chí của thương hiệu 24h qua
+  // 1. Truyền thông báo chí của thương hiệu trong ngày
   const sec1 =
     brandMentions.length === 0
-      ? `- **Trạng thái:** Không có — Không ghi nhận bài báo mới đề cập trực tiếp đến thương hiệu **${brandLabel}** trong 24 giờ qua.`
-      : `- **Tổng số bài đề cập trực tiếp ${brandLabel}:** **${brandMentions.length}** bài báo trong 24 giờ qua.\n- **Phân bổ sắc thái thương hiệu:** Tích cực: **${posCount}** · Trung lập: **${neuCount}** · Tiêu cực: **${negCount}**.`;
+      ? `- **Trạng thái:** Không có — Không ghi nhận bài báo mới đề cập trực tiếp đến thương hiệu **${brandLabel}** trong ngày ${dateLabel}.`
+      : `- **Tổng số bài đề cập trực tiếp ${brandLabel}:** **${brandMentions.length}** bài báo trong ngày ${dateLabel}.\n- **Phân bổ sắc thái thương hiệu:** Tích cực: **${posCount}** · Trung lập: **${neuCount}** · Tiêu cực: **${negCount}**.`;
 
   // 2. Các bài báo đề cập thương hiệu
   const sec2 =
@@ -716,7 +713,7 @@ export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brand
   // 3. Các điểm nóng PR & rủi ro ngành cần chú ý
   const sec3 =
     prHotspots.length === 0
-      ? `- Không có — Không ghi nhận điểm nóng PR hoặc rủi ro ngành liên quan trong 24 giờ qua.`
+      ? `- Không có — Không ghi nhận điểm nóng PR hoặc rủi ro ngành liên quan trong ngày ${dateLabel}.`
       : prHotspots
           .slice(0, 8)
           .map(
@@ -728,7 +725,7 @@ export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brand
   // 4. Các bài báo gây ảnh hưởng đến thương hiệu cùng tốc độ lây lan
   const sec4 =
     negativeBrandImpacts.length === 0
-      ? `- Không có — Không ghi nhận bài báo gây ảnh hưởng tiêu cực đến thương hiệu **${brandLabel}** trong 24 giờ qua.`
+      ? `- Không có — Không ghi nhận bài báo gây ảnh hưởng tiêu cực đến thương hiệu **${brandLabel}** trong ngày ${dateLabel}.`
       : negativeBrandImpacts
           .slice(0, 8)
           .map(
@@ -740,7 +737,7 @@ export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brand
   // 5. Thông tin từ các đối thủ cạnh tranh
   const sec5 =
     competitorMentions.length === 0
-      ? `- Không có — Không ghi nhận bài báo mới đề cập các đối thủ cạnh tranh trong 24 giờ qua.`
+      ? `- Không có — Không ghi nhận bài báo mới đề cập các đối thủ cạnh tranh trong ngày ${dateLabel}.`
       : competitorMentions
           .slice(0, 8)
           .map(
@@ -768,20 +765,20 @@ export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brand
   }
   if (recommendations.length === 0) {
     recommendations.push(
-      `1. **Duy trì giám sát thường nhật:** Không phát sinh rủi ro truyền thông hay điểm nóng ngành liên quan tới **${brandLabel}** trong 24 giờ qua. Không cần kích hoạt quy trình phản hồi khẩn cấp.`
+      `1. **Duy trì giám sát thường nhật:** Không phát sinh rủi ro truyền thông hay điểm nóng ngành liên quan tới **${brandLabel}** trong ngày ${dateLabel}. Không cần kích hoạt quy trình phản hồi khẩn cấp.`
     );
   }
   const sec6 = recommendations.join('\n');
 
-  const summaryOneLine = `${brandLabel} (24h): ${brandMentions.length} bài đề cập · ${negativeBrandImpacts.length} bài ảnh hưởng · ${prHotspots.length} điểm nóng ngành · ${competitorMentions.length} tin đối thủ.`;
+  const summaryOneLine = `${brandLabel} (${d}/${m}): ${brandMentions.length} bài đề cập · ${negativeBrandImpacts.length} bài ảnh hưởng · ${prHotspots.length} điểm nóng ngành · ${competitorMentions.length} tin đối thủ.`;
 
   const content = `# BẢN TIN GIÁM SÁT TRUYỀN THÔNG THƯƠNG HIỆU · ${brandLabel.toUpperCase()}
-**Ngày báo cáo:** ${dateLabel} (Tổng hợp 24 giờ qua)  
+**Ngày báo cáo:** ${dateLabel}  
 **Hồ sơ bảo vệ:** ${brandLabel}
 
 ---
 
-### 1. Truyền thông Báo chí về Thương hiệu (24 giờ qua)
+### 1. Truyền thông Báo chí về Thương hiệu
 ${sec1}
 
 ### 2. Các Bài báo Đề cập Thương hiệu
@@ -799,14 +796,47 @@ ${sec5}
 ### 6. Khuyến nghị Hành động cho PR ${brandLabel}
 ${sec6}`;
 
-  return [
-    {
-      filename: todayFilename,
-      dateLabel,
-      summary: summaryOneLine,
-      content,
-    },
-  ];
+  return {
+    filename,
+    dateLabel,
+    summary: summaryOneLine,
+    content,
+  };
+}
+
+export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brandLabel = 'Thương hiệu') {
+  const effectiveKeywords = (
+    Array.isArray(keywords) && keywords.length > 0 ? keywords : PR_DEFAULT_KEYWORDS
+  ).filter((k) => k.is_active !== false);
+
+  const now = new Date();
+  const todayKey = toLocalDateKey(now);
+
+  // Gom bài viết theo từng ngày lịch (YYYY-MM-DD)
+  const articlesByDay = new Map();
+  for (const art of articles || []) {
+    const key = toLocalDateKey(art?.collected_at || art?.published_at) || todayKey;
+    if (!articlesByDay.has(key)) articlesByDay.set(key, []);
+    articlesByDay.get(key).push(art);
+  }
+
+  // Luôn tạo sẵn lựa chọn cho hôm nay (13/12) và 2 ngày trước đó (12/12, 11/12) + các ngày có dữ liệu gần đây
+  const targetDates = new Map();
+  for (let offset = 0; offset < 3; offset += 1) {
+    const dObj = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    targetDates.set(toLocalDateKey(dObj), dObj);
+  }
+
+  return Array.from(targetDates.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([dayKey, dateObj]) =>
+      buildSingleDayBrandBrief({
+        dateObj,
+        dayArticles: articlesByDay.get(dayKey) || [],
+        effectiveKeywords,
+        brandLabel,
+      })
+    );
 }
 
 /**
