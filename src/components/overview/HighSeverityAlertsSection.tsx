@@ -171,8 +171,9 @@ export function HighSeverityAlertsSection({
   const { ref: gridRef, isVisible, reducedMotion } = useScrollReplay(0.15);
 
   const alerts = useMemo(() => {
-    if (dataMode === 'demo' || !Array.isArray(articles) || articles.length === 0) {
-      return FALLBACK_HIGH_ALERTS;
+    const allowMock = import.meta.env.VITE_ENABLE_MOCK === 'true';
+    if (!Array.isArray(articles) || articles.length === 0) {
+      return allowMock && dataMode === 'demo' ? FALLBACK_HIGH_ALERTS : [];
     }
 
     const highList = articles

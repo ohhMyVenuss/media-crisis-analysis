@@ -317,35 +317,14 @@ export async function verifySession() {
   }
 }
 
-// Tài khoản giả định chỉ kích hoạt ở chế độ dev (localhost) khi Backend Node 4 offline.
-// Khi build production (Node 4 online), import.meta.env.DEV === false nên luôn bắt buộc xác thực qua API thật.
-const LOCAL_DEV_ACCOUNTS = {
-  pr_vietjet: { pass: 'VietjetPR@2026', role: 'analyst' },
-  admin: { pass: 'Nhom7JwtSuperSecret2026', role: 'admin' },
-  analyst_01: { pass: 'Nhom7Analyst@2026', role: 'analyst' },
-};
-
 export async function loginAccount(username, password) {
-  // Luôn ưu tiên gọi API thật của Node 4 trước; khi Node 4 online lại sẽ tự động dùng JWT thật
-  try {
-    const res = await fetchJson('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    });
-    const user = { username: res.username || username, role: res.role || 'analyst' };
-    saveAuth(res.access_token, user);
-    return { mode: 'live', user };
-  } catch (err) {
-    if (import.meta.env.DEV) {
-      const match = LOCAL_DEV_ACCOUNTS[username];
-      if (match && match.pass === password) {
-        const user = { username, role: match.role };
-        saveAuth('demo-jwt-token', user);
-        return { mode: 'demo', user };
-      }
-    }
-    throw err;
-  }
+  const res = await fetchJson('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  const user = { username: res.username || username, role: res.role || 'analyst' };
+  saveAuth(res.access_token, user);
+  return { mode: 'live', user };
 }
 
 export async function updateArticleWorkflow(articleId, workflowStatus, username, note = '') {
@@ -355,22 +334,22 @@ export async function updateArticleWorkflow(articleId, workflowStatus, username,
       body: JSON.stringify({ workflow_status: workflowStatus, handled_by: username, note }),
     });
   } catch (err) {
-    if ((err.status === 401 || err.status === 403) && getSavedAuth().token !== 'demo-jwt-token') {
-      throw err;
+    if (import.meta.env.VITE_ENABLE_MOCK === 'true' && getSavedAuth().token === 'demo-jwt-token') {
+      return {
+        id: articleId,
+        workflow_status: workflowStatus,
+        handled_by: username,
+        note,
+        handled_at: new Date().toLocaleString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          day: '2-digit',
+          month: '2-digit',
+        }),
+        demo: true,
+      };
     }
-    return {
-      id: articleId,
-      workflow_status: workflowStatus,
-      handled_by: username,
-      note,
-      handled_at: new Date().toLocaleString('vi-VN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        day: '2-digit',
-        month: '2-digit',
-      }),
-      demo: true,
-    };
+    throw err;
   }
 }
 
@@ -438,10 +417,10 @@ export async function adminRequest(path, method, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
-    if ((err.status === 401 || err.status === 403) && getSavedAuth().token !== 'demo-jwt-token') {
-      throw err;
+    if (import.meta.env.VITE_ENABLE_MOCK === 'true' && getSavedAuth().token === 'demo-jwt-token') {
+      return { ok: true, demo: true, ...(body || {}) };
     }
-    return { ok: true, demo: true, ...(body || {}) };
+    throw err;
   }
 }
 

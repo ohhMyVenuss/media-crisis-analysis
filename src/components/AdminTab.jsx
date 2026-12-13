@@ -67,7 +67,7 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
   });
   const [users, setUsers] = useState([]);
   const [fetchedArticles, setFetchedArticles] = useState([]);
-  const [dataMode, setDataMode] = useState('demo');
+  const [dataMode, setDataMode] = useState(import.meta.env.VITE_ENABLE_MOCK === 'true' ? 'demo' : 'live');
   const [lastSyncedTime, setLastSyncedTime] = useState(() => formatSyncTime());
   const [retryingDlq, setRetryingDlq] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -173,8 +173,8 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
   const effectiveArticles = useMemo(() => {
     if (articles && articles.length > 0) return articles;
     if (fetchedArticles.length > 0) return fetchedArticles;
-    return PR_DEMO_CLUSTERS;
-  }, [articles, fetchedArticles]);
+    return allowMock ? PR_DEMO_CLUSTERS : [];
+  }, [articles, fetchedArticles, allowMock]);
 
   // Extract independent Brand Profiles directly from BRAND keywords in watch_keywords
   const brandList = useMemo(

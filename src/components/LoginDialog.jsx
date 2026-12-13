@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, Lock, ShieldCheck, X } from 'lucide-react';
 import { loginAccount } from '../services/api';
 
 export function LoginDialog({ open, onClose, onSuccess }) {
@@ -43,12 +43,6 @@ export function LoginDialog({ open, onClose, onSuccess }) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillDemo = (demoUser, demoPass) => {
-    setUsername(demoUser);
-    setPassword(demoPass);
-    setErrorMsg('');
   };
 
   return (
@@ -143,32 +137,6 @@ export function LoginDialog({ open, onClose, onSuccess }) {
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#C18652]" aria-hidden="true" />
             <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* Quick demo helpers (chỉ hiển thị ở chế độ dev localhost) */}
-        {import.meta.env.DEV && (
-          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
-              <KeyRound className="h-3.5 w-3.5 text-[#C18652]" aria-hidden="true" />
-              <span>Điền nhanh tài khoản Demo kiểm thử localhost:</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('pr_vietjet', 'VietjetPR@2026')}
-                className="cursor-pointer rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#123458]"
-              >
-                Chuyên viên PR (pr_vietjet)
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('admin', 'Nhom7JwtSuperSecret2026')}
-                className="cursor-pointer rounded-md border border-[#4E8D9C]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#123458] hover:bg-[#4E8D9C]/10"
-              >
-                Quản trị viên (admin)
-              </button>
-            </div>
           </div>
         )}
 
