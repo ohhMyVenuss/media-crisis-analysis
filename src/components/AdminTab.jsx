@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_KEYWORDS, DEMO_SETTINGS, DEMO_SOURCES, DEMO_USERS } from '../data/mockData';
 import { PR_DEMO_CLUSTERS } from '../data/prMockData';
 import { useResilientPolling } from '../hooks/useResilientPolling';
-import { adminRequest, loadAdminResources, loadClusterSnapshot } from '../services/api';
+import {
+  adminRequest,
+  loadAdminRealtimeMonitor,
+  loadAdminResources,
+  loadClusterSnapshot,
+} from '../services/api';
+import { RealtimeMonitorPanel } from './admin/RealtimeMonitorPanel';
 
 const KEYWORD_GROUPS = [
   {
@@ -90,6 +96,12 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
   const [newRssName, setNewRssName] = useState('');
   const [newRssUrl, setNewRssUrl] = useState('');
 
+  // Realtime Monitor state
+  const [isMonitorPaused, setIsMonitorPaused] = useState(false);
+  const [logSource, setLogSource] = useState('app');
+  const [logNode, setLogNode] = useState('all');
+  const [logLevel, setLogLevel] = useState('ALL');
+
   const keywordInputRef = useRef(null);
   const tabsAnchorRef = useRef(null);
   const isAdmin = user?.role === 'admin';
@@ -112,6 +124,26 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
           users: DEMO_USERS,
         }
       : undefined,
+  });
+
+  const {
+    data: monitorData,
+    syncStatus: monitorSyncStatus,
+    isRefreshing: isMonitorRefreshing,
+    manualRefresh: manualRefreshMonitor,
+  } = useResilientPolling({
+    cacheKey: `ncr_admin_monitor_${user?.username || 'admin'}_${logSource}_${logNode}_${logLevel}`,
+    fetcher: (signal) =>
+      loadAdminRealtimeMonitor({
+        source: logSource,
+        node: logNode,
+        level: logLevel,
+        limit: 50,
+        signal,
+      }),
+    intervalMs: 5000,
+    timeoutMs: 8000,
+    enabled: isAdmin && activeSection === 'monitor' && !isMonitorPaused,
   });
 
   useEffect(() => {
@@ -462,6 +494,7 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
 
   const sectionTabs = [
     { id: 'infra', label: 'Hạ tầng 5 Node', count: null },
+    { id: 'monitor', label: 'Giám sát Realtime', count: null },
     { id: 'keywords', label: 'Từ khóa giám sát', count: keywords.length },
     { id: 'sources', label: 'Nguồn tin RSS', count: sources.length },
     { id: 'users', label: 'Tài khoản & Phân quyền', count: users.length },
@@ -799,6 +832,25 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
 
       {/* Section CRUD Bodies */}
       <section className="mx-auto max-w-7xl px-6 py-8 pb-20">
+        {activeSection === 'monitor' && (
+          <RealtimeMonitorPanel
+            monitorData={monitorData}
+            isRefreshing={isMonitorRefreshing}
+            health={health}
+            isPaused={isMonitorPaused}
+            onTogglePause={() => setIsMonitorPaused((prev) => !prev)}
+            onManualRefresh={manualRefreshMonitor}
+            logSource={logSource}
+            onChangeLogSource={setLogSource}
+            logNode={logNode}
+            onChangeLogNode={setLogNode}
+            logLevel={logLevel}
+            onChangeLogLevel={setLogLevel}
+            onRetryDlq={handleRetryDlq}
+            retryingDlq={retryingDlq}
+          />
+        )}
+
         {activeSection === 'infra' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Threshold Settings (5 cols) */}

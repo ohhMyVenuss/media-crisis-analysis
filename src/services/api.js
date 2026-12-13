@@ -829,3 +829,90 @@ ${sec6}`;
     },
   ];
 }
+
+/**
+ * Tải dữ liệu Giám sát Realtime (Hạ tầng Node 5, Pipeline Redis Node 2, Live Logs).
+ * Bắt lỗi độc lập từng endpoint để giao diện không bị crash khi Node 4 chưa bật đủ 3 API.
+ */
+export async function loadAdminRealtimeMonitor({
+  source = 'app',
+  node = 'all',
+  level = 'ALL',
+  limit = 50,
+  signal,
+} = {}) {
+  const qs = new URLSearchParams({
+    source,
+    node,
+    level,
+    limit: String(limit),
+  }).toString();
+
+  const [infraRes, pipelineRes, logsRes] = await Promise.allSettled([
+    fetchJson('/api/admin/monitor/infra', { signal }),
+    fetchJson('/api/admin/monitor/pipeline', { signal }),
+    fetchJson(`/api/admin/monitor/logs?${qs}`, { signal }),
+  ]);
+
+  const authErr = [infraRes, pipelineRes, logsRes].find(
+    (r) => r.status === 'rejected' && (r.reason?.status === 401 || r.reason?.status === 403)
+  );
+  if (authErr) {
+    throw authErr.reason;
+  }
+
+  const infra = infraRes.status === 'fulfilled' ? infraRes.value : null;
+  const pipeline = pipelineRes.status === 'fulfilled' ? pipelineRes.value : null;
+  const logsPayload = logsRes.status === 'fulfilled' ? logsRes.value : null;
+
+  const endpointsReady = {
+    infra: Boolean(infra),
+    pipeline: Boolean(pipeline),
+    logs: Boolean(logsPayload),
+  };
+
+  const anyLive = endpointsReady.infra || endpointsReady.pipeline || endpointsReady.logs;
+
+  if (!anyLive && import.meta.env.VITE_ENABLE_MOCK === 'true') {
+    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    return {
+      mode: 'demo',
+      endpointsReady,
+      infra: {
+        nodes: [
+          { hostname: 'node1-collector', up: true, cpu_pct: 18.4, ram_pct: 41.2, disk_pct: 28.0, uptime_sec: 412300 },
+          { hostname: 'node2-storage', up: true, cpu_pct: 24.1, ram_pct: 58.6, disk_pct: 53.0, uptime_sec: 412450 },
+          { hostname: 'node3-ai', up: true, cpu_pct: 74.8, ram_pct: 71.5, disk_pct: 34.0, uptime_sec: 412180 },
+          { hostname: 'node4-gateway', up: true, cpu_pct: 21.0, ram_pct: 46.3, disk_pct: 39.2, uptime_sec: 412510 },
+          { hostname: 'node5-monitor', up: true, cpu_pct: 31.2, ram_pct: 62.4, disk_pct: 44.5, uptime_sec: 412600 },
+        ],
+        nfs_ok: true,
+        checked_at: new Date().toISOString(),
+      },
+      pipeline: {
+        queues: { pending: 2, alerts: 0, failed: 0 },
+        stats: { processed_count: 3603, crisis_count: 215, dlq_count: 0 },
+        heartbeats: {
+          node1: { alive: true, state: 'OK', fetched: 3, updated_at: new Date().toISOString() },
+          node3: { alive: true, state: 'IDLE', updated_at: new Date().toISOString() },
+          node4: { alive: true, state: 'LISTENING', updated_at: new Date().toISOString() },
+        },
+        dlq_items: [],
+      },
+      logs: [
+        { ts: nowTime, node: 'node3-ai', level: 'INFO', event: 'ARTICLE_PROCESSED', message: 'article_id=3603 score=4 channel=NONE latency=25.449s' },
+        { ts: nowTime, node: 'node1-collector', level: 'INFO', event: 'RSS_FETCHED', message: 'Thu thập 1 bài mới vào hàng đợi' },
+      ],
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  return {
+    mode: anyLive ? 'live' : 'awaiting_backend',
+    endpointsReady,
+    infra,
+    pipeline,
+    logs: Array.isArray(logsPayload?.logs) ? logsPayload.logs : [],
+    checkedAt: new Date().toISOString(),
+  };
+}
