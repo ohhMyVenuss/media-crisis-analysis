@@ -11,6 +11,7 @@ import {
   shouldShowRiskBadge,
 } from '../data/citizenNewsData';
 import { useScrollReplay } from '../hooks/useScrollReplay';
+import { SyncStatusBadge } from './SyncStatusBadge';
 
 const SAVED_PROVINCE_KEY = 'nhom7_citizen_province';
 const TELEGRAM_GROUP_URL = 'https://t.me/+kCfbIT2dT5wxYjJl';
@@ -37,6 +38,11 @@ function getScoreBadgeClasses(score) {
 export function UrbanRadarTab({
   articles = [],
   loading = false,
+  isInitialError = false,
+  syncStatus = 'live',
+  lastUpdatedAt = null,
+  isRefreshing = false,
+  onRefresh,
   onSelectArticle,
 }) {
   const [selectedProvince, setSelectedProvince] = useState(getInitialProvince);
@@ -60,12 +66,14 @@ export function UrbanRadarTab({
     setSelectedProvince(province);
   };
 
-  // Gộp thêm dữ liệu mẫu đa lĩnh vực khi backend offline (chỉ khi số lượng tin gốc ít)
+  // Chỉ bổ sung dữ liệu mẫu khi bật VITE_ENABLE_MOCK=true và chưa có dữ liệu thật
   const normalizedPool = useMemo(() => {
     const base = Array.isArray(articles) ? articles : [];
-    const combined = base.length <= 12
-      ? [...base, ...CITIZEN_EXTRA_DEMO_ARTICLES.filter((ex) => !base.some((b) => b.id === ex.id))]
-      : base;
+    const allowMock = import.meta.env.VITE_ENABLE_MOCK === 'true';
+    const combined =
+      allowMock && base.length === 0
+        ? [...CITIZEN_EXTRA_DEMO_ARTICLES]
+        : base;
 
     return [...combined].sort((a, b) => {
       const ta = new Date(a.collected_at || 0).getTime() || 0;
@@ -168,18 +176,43 @@ export function UrbanRadarTab({
             : 'translate-y-4 opacity-0 duration-0'
         }`}
       >
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#4E8D9C]">
-            CỔNG THÔNG TIN CỘNG ĐỒNG
-          </p>
-          <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
-            Tin tức Địa phương &amp; Điểm nóng Đáng chú ý
-          </h1>
-          <p className="mt-2 max-w-2xl text-slate-600">
-            Tổng hợp và tóm tắt nhanh diễn biến tại khu vực bạn sinh sống cùng các tin nóng toàn quốc
-            từ báo chí chính thống.
-          </p>
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#4E8D9C]">
+              CỔNG THÔNG TIN CỘNG ĐỒNG
+            </p>
+            <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight text-[#123458] md:text-4xl">
+              Tin tức Địa phương &amp; Điểm nóng Đáng chú ý
+            </h1>
+            <p className="mt-2 max-w-2xl text-slate-600">
+              Tổng hợp và tóm tắt nhanh diễn biến tại khu vực bạn sinh sống cùng các tin nóng toàn quốc
+              từ báo chí chính thống.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <SyncStatusBadge
+              syncStatus={syncStatus}
+              lastUpdatedAt={lastUpdatedAt}
+              isRefreshing={isRefreshing}
+              onRetry={onRefresh}
+            />
+          </div>
         </div>
+
+        {isInitialError && normalizedPool.length === 0 && !loading && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C18652]/45 bg-[#C18652]/[0.14] px-4 py-3 text-xs text-[#123458]">
+            <span>Không thể kết nối tới cụm máy chủ. Hệ thống đang tự động thử lại...</span>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="cursor-pointer rounded-lg bg-[#123458] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-[#4E8D9C]"
+              >
+                Thử lại ngay
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Khối Điều hướng 2 cột */}
         <div className="mt-8 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">

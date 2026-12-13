@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminTab } from './components/AdminTab';
 import { ArticleModal } from './components/ArticleModal';
 import { Footer } from './components/Footer';
@@ -7,7 +7,8 @@ import { Navbar } from './components/Navbar';
 import { OverviewSection } from './components/OverviewSection';
 import { PrCrisisTab } from './components/PrCrisisTab';
 import { UrbanRadarTab } from './components/UrbanRadarTab';
-import { DEMO_HEALTH, DEMO_SUMMARY } from './data/mockData';
+import { DEMO_ARTICLES, DEMO_HEALTH, DEMO_SUMMARY } from './data/mockData';
+import { useResilientPolling } from './hooks/useResilientPolling';
 import {
   clearAuth,
   getSavedAuth,
@@ -29,16 +30,61 @@ export function App() {
   const [user, setUser] = useState(() => getSavedAuth().user);
   const [loginOpen, setLoginOpen] = useState(false);
 
-  const [snapshot, setSnapshot] = useState({
-    mode: 'demo',
-    summary: DEMO_SUMMARY,
-    articles: [],
-    health: DEMO_HEALTH,
-    error: null,
-  });
-  const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [selectedArticle, setSelectedArticle] = useState(null);
+
+  const allowMock = import.meta.env.VITE_ENABLE_MOCK === 'true';
+
+  const {
+    data: liveSnapshot,
+    setData: setLiveSnapshot,
+    syncStatus,
+    isInitialLoading,
+    isInitialError,
+    isRefreshing,
+    lastUpdatedAt,
+    manualRefresh,
+  } = useResilientPolling({
+    cacheKey: `ncr_public_radar_v1_${user?.username || 'public'}`,
+    fetcher: (signal) => loadClusterSnapshot({ limit: 200 }, signal),
+    intervalMs: 30000,
+    timeoutMs: 13000,
+    enabled: autoRefresh,
+    getSignature: (snap) =>
+      `${snap?.summary?.total_articles ?? 0}:${snap?.articles?.length ?? 0}:${snap?.articles?.[0]?.id ?? 0}:${snap?.articles?.[0]?.workflow_status ?? ''}`,
+    initialFallbackData: allowMock
+      ? {
+          mode: 'demo',
+          summary: DEMO_SUMMARY,
+          articles: DEMO_ARTICLES,
+          health: DEMO_HEALTH,
+          error: null,
+        }
+      : undefined,
+  });
+
+  const snapshot = useMemo(() => {
+    if (liveSnapshot) return liveSnapshot;
+    return {
+      mode: allowMock ? 'demo' : 'live',
+      summary: {
+        total_articles: 0,
+        articles_last_hour: 0,
+        pending_count: 0,
+        dlq_count: 0,
+        crisis_count: 0,
+        urban_alert_count: 0,
+        brand_alert_count: 0,
+        sentiment_breakdown: { negative: 0, neutral: 0, positive: 0 },
+        avg_local_latency_sec: 0,
+        avg_cloud_latency_sec: 0,
+        last_updated: new Date().toISOString(),
+      },
+      articles: [],
+      health: DEMO_HEALTH,
+      error: null,
+    };
+  }, [liveSnapshot, allowMock]);
 
   const selectView = useCallback((view) => {
     setActiveView(view);
@@ -52,13 +98,6 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const refreshData = useCallback(async () => {
-    setLoading(true);
-    const data = await loadClusterSnapshot({ limit: 200 });
-    setSnapshot(data);
-    setLoading(false);
-  }, []);
-
   useEffect(() => {
     verifySession().then((verifiedUser) => {
       if (verifiedUser !== undefined) {
@@ -66,18 +105,6 @@ export function App() {
       }
     });
   }, []);
-
-  useEffect(() => {
-    refreshData();
-  }, [refreshData]);
-
-  useEffect(() => {
-    if (!autoRefresh) return undefined;
-    const timer = setInterval(() => {
-      refreshData();
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [autoRefresh, refreshData]);
 
   const handleLogout = () => {
     clearAuth();
@@ -90,12 +117,16 @@ export function App() {
   const handleChangeWorkflow = async (articleId, nextStatus) => {
     const actor = user?.username || 'analyst';
     await updateArticleWorkflow(articleId, nextStatus, actor);
-    setSnapshot((prev) => ({
-      ...prev,
-      articles: prev.articles.map((a) =>
-        a.id === articleId ? { ...a, workflow_status: nextStatus, handled_by: actor } : a
-      ),
-    }));
+    setLiveSnapshot((prev) =>
+      prev
+        ? {
+            ...prev,
+            articles: prev.articles.map((a) =>
+              a.id === articleId ? { ...a, workflow_status: nextStatus, handled_by: actor } : a
+            ),
+          }
+        : prev
+    );
     setSelectedArticle((prev) =>
       prev && prev.id === articleId
         ? { ...prev, workflow_status: nextStatus, handled_by: actor }
@@ -105,6 +136,8 @@ export function App() {
 
   const onlineNodesCount =
     snapshot.health?.nodes?.filter((n) => n.status === 'online').length ?? 5;
+  const navbarMode =
+    snapshot.mode === 'demo' ? 'demo' : syncStatus === 'reconnecting' ? 'cached' : 'live';
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#123458]">
@@ -118,7 +151,7 @@ export function App() {
         user={user}
         onOpenLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
-        dataMode={snapshot.mode}
+        dataMode={navbarMode}
         onlineNodesCount={onlineNodesCount}
         dlqCount={snapshot.summary?.dlq_count ?? 0}
       />
@@ -129,8 +162,8 @@ export function App() {
             summary={snapshot.summary}
             health={snapshot.health}
             articles={snapshot.articles}
-            loading={loading}
-            dataMode={snapshot.mode}
+            loading={isInitialLoading}
+            dataMode={navbarMode}
             onSelectView={selectView}
             onOpenLogin={() => setLoginOpen(true)}
             onSelectArticle={setSelectedArticle}
@@ -142,9 +175,13 @@ export function App() {
           <UrbanRadarTab
             articles={snapshot.articles}
             summary={snapshot.summary}
-            loading={loading}
+            loading={isInitialLoading}
+            isInitialError={isInitialError}
+            syncStatus={syncStatus}
+            lastUpdatedAt={lastUpdatedAt}
+            isRefreshing={isRefreshing}
             error={snapshot.error}
-            onRefresh={refreshData}
+            onRefresh={manualRefresh}
             onSelectArticle={setSelectedArticle}
             autoRefresh={autoRefresh}
             onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
@@ -155,6 +192,12 @@ export function App() {
           <PrCrisisTab
             articles={snapshot.articles}
             user={user}
+            syncStatus={syncStatus}
+            lastUpdatedAt={lastUpdatedAt}
+            isRefreshing={isRefreshing}
+            isInitialLoading={isInitialLoading}
+            isInitialError={isInitialError}
+            onManualRefresh={manualRefresh}
             onOpenLogin={() => setLoginOpen(true)}
             onSelectArticle={setSelectedArticle}
             onChangeWorkflow={handleChangeWorkflow}
@@ -190,7 +233,7 @@ export function App() {
         onClose={() => setLoginOpen(false)}
         onSuccess={(loggedInUser) => {
           setUser(loggedInUser);
-          refreshData();
+          manualRefresh();
           if (activeView === 'overview') {
             selectView(loggedInUser.role === 'admin' ? 'admin' : 'pr');
           }

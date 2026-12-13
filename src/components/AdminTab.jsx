@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DEMO_KEYWORDS, DEMO_SETTINGS, DEMO_SOURCES, DEMO_USERS } from '../data/mockData';
 import { PR_DEMO_CLUSTERS } from '../data/prMockData';
+import { useResilientPolling } from '../hooks/useResilientPolling';
 import { adminRequest, loadAdminResources, loadClusterSnapshot } from '../services/api';
 
 const KEYWORD_GROUPS = [
@@ -91,28 +93,38 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
   const keywordInputRef = useRef(null);
   const tabsAnchorRef = useRef(null);
   const isAdmin = user?.role === 'admin';
+  const allowMock = import.meta.env.VITE_ENABLE_MOCK === 'true';
+
+  const { data: adminResources, syncStatus: adminSyncStatus } = useResilientPolling({
+    cacheKey: `ncr_admin_resources_${user?.username || 'admin'}`,
+    fetcher: (signal) => loadAdminResources(signal),
+    intervalMs: 45000,
+    timeoutMs: 13000,
+    enabled: isAdmin,
+    getSignature: (res) =>
+      `${res?.keywords?.length ?? 0}:${res?.sources?.length ?? 0}:${res?.users?.length ?? 0}`,
+    initialFallbackData: allowMock
+      ? {
+          mode: 'demo',
+          sources: DEMO_SOURCES,
+          keywords: DEMO_KEYWORDS,
+          settings: DEMO_SETTINGS,
+          users: DEMO_USERS,
+        }
+      : undefined,
+  });
 
   useEffect(() => {
-    if (!isAdmin) return;
-    loadAdminResources()
-      .then((res) => {
-        setDataMode(res.mode || 'demo');
-        setSources(res.sources || []);
-        setKeywords(res.keywords || []);
-        setSettings(
-          res.settings || {
-            crisis_alert_threshold: '7',
-            cloud_verify_threshold: '8',
-            collector_interval_min: '5',
-          }
-        );
-        setUsers(res.users || []);
-        setLastSyncedTime(formatSyncTime());
-      })
-      .catch((err) => {
-        setErrorMsg(err?.message || 'Không thể tải tài nguyên quản trị.');
-      });
-  }, [isAdmin]);
+    if (!adminResources) return;
+    setDataMode(adminResources.mode || 'live');
+    setSources(adminResources.sources || []);
+    setKeywords(adminResources.keywords || []);
+    if (adminResources.settings) {
+      setSettings(adminResources.settings);
+    }
+    setUsers(adminResources.users || []);
+    setLastSyncedTime(formatSyncTime());
+  }, [adminResources]);
 
   // Silent parallel fetch of articles if parent hasn't populated them yet
   useEffect(() => {
@@ -479,12 +491,20 @@ export function AdminTab({ user, health, summary, articles = [], onOpenLogin, on
             <span className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  dataMode === 'live' ? 'bg-[#85C79A]' : 'bg-[#C18652]'
+                  adminSyncStatus === 'reconnecting'
+                    ? 'bg-[#C18652]'
+                    : dataMode === 'live'
+                      ? 'bg-[#85C79A]'
+                      : 'bg-[#C18652]'
                 }`}
                 aria-hidden="true"
               />
               <span>
-                {dataMode === 'live' ? 'Cụm máy chủ · Trực tuyến' : 'Chế độ dự phòng cục bộ'}
+                {adminSyncStatus === 'reconnecting'
+                  ? 'Đang đồng bộ lại dữ liệu'
+                  : dataMode === 'live'
+                    ? 'Cụm máy chủ · Trực tuyến'
+                    : 'Chế độ dự phòng cục bộ'}
               </span>
             </span>
 

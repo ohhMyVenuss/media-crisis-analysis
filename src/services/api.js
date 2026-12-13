@@ -11,6 +11,35 @@ import { PR_DAILY_BRIEFS, PR_DEFAULT_KEYWORDS, PR_DEMO_CLUSTERS } from '../data/
 
 const TOKEN_STORAGE_KEY = 'nhom7_auth_token';
 const USER_STORAGE_KEY = 'nhom7_auth_user';
+const LIVE_CACHE_STORAGE_KEY = 'nhom7_live_snapshot_cache_v1';
+
+export function getCachedLiveSnapshot() {
+  try {
+    const raw = localStorage.getItem(LIVE_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.articles) && parsed.articles.length > 0 && parsed.summary) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage read failures
+  }
+  return null;
+}
+
+function saveLiveSnapshotCache(snapshot) {
+  try {
+    const compact = {
+      summary: snapshot.summary,
+      articles: (snapshot.articles || []).slice(0, 100),
+      health: snapshot.health,
+      cachedAt: new Date().toISOString(),
+    };
+    localStorage.setItem(LIVE_CACHE_STORAGE_KEY, JSON.stringify(compact));
+  } catch {
+    // Ignore quota or storage write failures
+  }
+}
 
 export function getSavedAuth() {
   try {
@@ -45,7 +74,16 @@ export function clearAuth() {
 
 async function fetchJson(url, options = {}) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4500);
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timeoutId = setTimeout(() => controller.abort(), 13000);
   try {
     const { token } = getSavedAuth();
     const headers = {
@@ -70,6 +108,9 @@ async function fetchJson(url, options = {}) {
     return await res.json();
   } finally {
     clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
@@ -165,20 +206,14 @@ function normalizeArticle(a) {
   const score = Number(a.crisis_score || 0);
   const inferredChannel =
     a.alert_channel ||
-    (score >= 7 && detectedLocation !== 'Không rõ'
-      ? 'BOTH'
-      : score >= 6 && detectedLocation !== 'Không rõ'
-        ? 'URBAN_SAFETY'
-        : score >= 7
-          ? 'BRAND_PR'
-          : 'NONE');
+    (score >= 6 && detectedLocation !== 'Không rõ' ? 'URBAN_SAFETY' : 'NONE');
 
   return {
     ...a,
     incident_type: a.incident_type || a.category || 'Khác',
     location: detectedLocation,
     target_entity: a.target_entity || null,
-    brand_relevance: Number(a.brand_relevance ?? (score >= 7 ? score : 0)),
+    brand_relevance: Number(a.brand_relevance ?? 0),
     alert_channel: inferredChannel,
     workflow_status: a.workflow_status || 'OPEN',
     handled_by: a.handled_by || null,
@@ -188,7 +223,7 @@ function normalizeArticle(a) {
   };
 }
 
-export async function loadClusterSnapshot(filters = {}) {
+export async function loadClusterSnapshot(filters = {}, signal) {
   const requestedLimit = Number(filters.limit || 25);
   const pageLimit = Math.min(requestedLimit, 100);
   const basePage = Number(filters.page || 1);
@@ -213,56 +248,50 @@ export async function loadClusterSnapshot(filters = {}) {
     return params;
   };
 
-  try {
-    const fetchPage2 = requestedLimit > 100 && basePage === 1;
-    const fetchHighSeverity = requestedLimit >= 100 && basePage === 1 && !filters.min_score;
-    const [summaryRes, articlesRes, articlesPage2Res, highSeverityRes, healthRes] = await Promise.all([
-      fetchJson('/api/stats/summary'),
-      fetchJson(`/api/articles?${buildParams(1).toString()}`),
-      fetchPage2
-        ? fetchJson(`/api/articles?${buildParams(2).toString()}`).catch(() => ({ items: [] }))
-        : Promise.resolve({ items: [] }),
-      fetchHighSeverity
-        ? fetchJson('/api/articles?page=1&limit=10&min_score=8').catch(() => ({ items: [] }))
-        : Promise.resolve({ items: [] }),
-      fetchJson('/health').catch(() => DEMO_HEALTH),
-    ]);
+  const fetchPage2 = requestedLimit > 100 && basePage === 1;
+  const fetchHighSeverity = requestedLimit >= 100 && basePage === 1 && !filters.min_score;
+  const [summaryRes, articlesRes, articlesPage2Res, highSeverityRes, healthRes] = await Promise.all([
+    fetchJson('/api/stats/summary', { signal }),
+    fetchJson(`/api/articles?${buildParams(1).toString()}`, { signal }),
+    fetchPage2
+      ? fetchJson(`/api/articles?${buildParams(2).toString()}`, { signal }).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
+    fetchHighSeverity
+      ? fetchJson('/api/articles?page=1&limit=10&min_score=8', { signal }).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
+    fetchJson('/health', { signal }).catch(() => null),
+  ]);
 
-    const items1 = Array.isArray(articlesRes)
-      ? articlesRes
-      : articlesRes.items || articlesRes.articles || [];
-    const items2 = Array.isArray(articlesPage2Res)
-      ? articlesPage2Res
-      : articlesPage2Res.items || articlesPage2Res.articles || [];
-    const highItems = Array.isArray(highSeverityRes)
-      ? highSeverityRes
-      : highSeverityRes.items || highSeverityRes.articles || [];
+  const items1 = Array.isArray(articlesRes)
+    ? articlesRes
+    : articlesRes.items || articlesRes.articles || [];
+  const items2 = Array.isArray(articlesPage2Res)
+    ? articlesPage2Res
+    : articlesPage2Res.items || articlesPage2Res.articles || [];
+  const highItems = Array.isArray(highSeverityRes)
+    ? highSeverityRes
+    : highSeverityRes.items || highSeverityRes.articles || [];
 
-    const seenIds = new Set();
-    const mergedItems = [];
-    for (const item of [...items1, ...items2, ...highItems]) {
-      if (item && !seenIds.has(item.id)) {
-        seenIds.add(item.id);
-        mergedItems.push(item);
-      }
+  const seenIds = new Set();
+  const mergedItems = [];
+  for (const item of [...items1, ...items2, ...highItems]) {
+    if (item && !seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      mergedItems.push(item);
     }
-
-    return {
-      mode: 'live',
-      summary: normalizeSummary(summaryRes),
-      articles: mergedItems.map(normalizeArticle),
-      health: healthRes?.nodes ? healthRes : DEMO_HEALTH,
-      error: null,
-    };
-  } catch (err) {
-    return {
-      mode: 'demo',
-      summary: DEMO_SUMMARY,
-      articles: DEMO_ARTICLES,
-      health: DEMO_HEALTH,
-      error: err?.message || 'Chưa kết nối được Backend Node 4 — đang hiển thị dữ liệu Demo trực quan.',
-    };
   }
+
+  const livePayload = {
+    mode: 'live',
+    summary: normalizeSummary(summaryRes),
+    articles: mergedItems.map(normalizeArticle),
+    health: healthRes?.nodes ? healthRes : DEMO_HEALTH,
+    error: null,
+  };
+  if (!filters.q && !filters.sentiment && !filters.min_score && (!filters.location || filters.location === 'ALL')) {
+    saveLiveSnapshotCache(livePayload);
+  }
+  return livePayload;
 }
 
 export async function verifySession() {
@@ -357,33 +386,49 @@ export async function loadArticleReportMarkdown(article) {
   }
 }
 
-export async function loadAdminResources() {
+const KEYWORDS_CACHE_KEY = 'nhom7_cached_watch_keywords_v1';
+
+function saveKeywordsCache(list) {
   try {
-    const [sources, keywords, settings, users] = await Promise.all([
-      fetchJson('/api/admin/sources'),
-      fetchJson('/api/admin/keywords'),
-      fetchJson('/api/admin/settings').catch(() => DEMO_SETTINGS),
-      fetchJson('/api/admin/users').catch(() => DEMO_USERS),
-    ]);
-    return {
-      mode: 'live',
-      sources: Array.isArray(sources) ? sources : sources.items || DEMO_SOURCES,
-      keywords: Array.isArray(keywords) ? keywords : keywords.items || DEMO_KEYWORDS,
-      settings: Array.isArray(settings)
-        ? Object.fromEntries(settings.map((s) => [s.setting_key, s.setting_value]))
-        : settings,
-      users: Array.isArray(users) ? users : users.items || DEMO_USERS,
-    };
-  } catch (err) {
-    if (err.status === 401 || err.status === 403) throw err;
-    return {
-      mode: 'demo',
-      sources: DEMO_SOURCES,
-      keywords: DEMO_KEYWORDS,
-      settings: DEMO_SETTINGS,
-      users: DEMO_USERS,
-    };
+    if (Array.isArray(list) && list.length > 0) {
+      localStorage.setItem(KEYWORDS_CACHE_KEY, JSON.stringify(list));
+    }
+  } catch {
+    // Ignore storage errors
   }
+}
+
+function readKeywordsCache() {
+  try {
+    const raw = localStorage.getItem(KEYWORDS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+export async function loadAdminResources(signal) {
+  const [sources, keywords, settings, users] = await Promise.all([
+    fetchJson('/api/admin/sources', { signal }),
+    fetchJson('/api/admin/keywords', { signal }),
+    fetchJson('/api/admin/settings', { signal }),
+    fetchJson('/api/admin/users', { signal }),
+  ]);
+  const kwList = Array.isArray(keywords) ? keywords : keywords.items || [];
+  saveKeywordsCache(kwList);
+  return {
+    mode: 'live',
+    sources: Array.isArray(sources) ? sources : sources.items || [],
+    keywords: kwList,
+    settings: Array.isArray(settings)
+      ? Object.fromEntries(settings.map((s) => [s.setting_key, s.setting_value]))
+      : settings,
+    users: Array.isArray(users) ? users : users.items || [],
+  };
 }
 
 export async function adminRequest(path, method, body) {
@@ -400,24 +445,28 @@ export async function adminRequest(path, method, body) {
   }
 }
 
-export async function loadPrKeywords() {
+export async function loadPrKeywords(signal) {
   try {
-    const res = await fetchJson('/api/admin/keywords');
+    const res = await fetchJson('/api/admin/keywords', { signal });
     const list = Array.isArray(res) ? res : res.items || [];
-    if (list.length > 0) {
-      return list.map((kw, idx) => ({
-        id: kw.id || idx + 1,
-        keyword: kw.keyword,
-        keyword_type: (kw.keyword_type || 'BRAND').toUpperCase(),
-        threshold: Number(kw.threshold ?? (Number(kw.weight || 3) >= 4 ? 7 : 6)),
-        weight: Number(kw.weight ?? 3),
-        is_active: kw.is_active !== false,
-      }));
+    const mapped = list.map((kw, idx) => ({
+      id: kw.id || idx + 1,
+      keyword: kw.keyword,
+      keyword_type: (kw.keyword_type || 'BRAND').toUpperCase(),
+      threshold: Number(kw.threshold ?? (Number(kw.weight || 3) >= 4 ? 7 : 6)),
+      weight: Number(kw.weight ?? 3),
+      is_active: kw.is_active !== false,
+    }));
+    saveKeywordsCache(mapped);
+    return mapped;
+  } catch (err) {
+    // Nếu tài khoản analyst (vd: pr_vietjet) bị Node 4 chặn 403 trên /api/admin/keywords,
+    // đọc bộ từ khóa thương hiệu đã cache hoặc cấu hình mặc định của thương hiệu thay vì trả về 0 từ khóa.
+    if (err?.status === 401 || err?.status === 403) {
+      return readKeywordsCache() || PR_DEFAULT_KEYWORDS;
     }
-  } catch {
-    // Fallback below
+    throw err;
   }
-  return PR_DEFAULT_KEYWORDS;
 }
 
 export async function loadDailyBriefs() {
@@ -426,9 +475,9 @@ export async function loadDailyBriefs() {
     const items = Array.isArray(res) ? res : res.items || [];
     if (items.length > 0) return items;
   } catch {
-    // Fallback below
+    // Nếu Node 4 chưa mở endpoint daily-briefs, trả mảng rỗng để Frontend tự tổng hợp Brief 24h theo đúng Thương hiệu
   }
-  return PR_DAILY_BRIEFS;
+  return [];
 }
 
 export async function loadDailyBriefContent(briefItem) {
@@ -466,26 +515,92 @@ export async function triggerGenerateDraft(cluster) {
 2. Cập nhật trạng thái \`ACK\` hoặc \`RESOLVED\` ngay khi hoàn tất phản hồi nội bộ.`;
 }
 
-export function buildPrClustersFromArticles(articles = [], keywords = PR_DEFAULT_KEYWORDS) {
-  const relevant = (articles || []).filter(
-    (a) =>
-      a.alert_channel === 'BRAND_PR' ||
-      a.alert_channel === 'BOTH' ||
-      Number(a.brand_relevance || 0) >= 6 ||
-      a.cloud_verified
-  );
+const BROAD_CITY_AREAS = new Set([
+  'tp.hcm',
+  'tp hcm',
+  'tphcm',
+  'hà nội',
+  'đà nẵng',
+  'hải phòng',
+  'cần thơ',
+  'đồng nai',
+  'bình dương',
+  'việt nam',
+]);
 
-  if (relevant.length === 0) {
-    return PR_DEMO_CLUSTERS;
+const FALSE_COLLISION_PATTERNS = {
+  'hàng không': /(?:ngân|khách|cửa|nhà|lô|mặt|giao|mua|bán|đặt|trả|kho)\s+hàng\s+không/g,
+  'nội bài': /cao\s+tốc\s+nội\s+bài/g,
+};
+
+function containsWholePhrase(textBlob, needle) {
+  let cleaned = textBlob;
+  const blocker = FALSE_COLLISION_PATTERNS[needle];
+  if (blocker) {
+    cleaned = cleaned.replace(blocker, ' ');
+  }
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
+  return regex.test(cleaned);
+}
+
+function matchArticleToBrandProfile(art, activeKeywords) {
+  const textBlob = `${art.title || ''} ${art.summary || ''} ${art.risk_summary || ''} ${art.target_entity || ''}`.toLowerCase();
+
+  // Ưu tiên khớp theo thứ tự: BRAND -> COMPETITOR -> INDUSTRY_RISK -> AREA đặc thù (vd: sân bay)
+  const priorityOrder = ['BRAND', 'COMPETITOR', 'INDUSTRY_RISK', 'AREA'];
+  for (const groupCode of priorityOrder) {
+    for (const kw of activeKeywords) {
+      const kwType = (kw.keyword_type || 'BRAND').toUpperCase();
+      if (kwType !== groupCode) continue;
+      const needle = String(kw.keyword || '').trim().toLowerCase();
+      if (!needle) continue;
+      if (groupCode === 'AREA' && BROAD_CITY_AREAS.has(needle)) {
+        continue;
+      }
+      if (containsWholePhrase(textBlob, needle)) {
+        // Với nhóm Rủi ro ngành / Địa bàn sân bay (không nhắc trực tiếp tên Brand/Đối thủ), chỉ đưa vào hàng đợi PR khi điểm rủi ro >= 6
+        if (groupCode === 'INDUSTRY_RISK' || groupCode === 'AREA') {
+          const score = Number(art.brand_relevance || art.crisis_score || 0);
+          if (score < 6 && art.sentiment !== 'Tiêu cực') {
+            continue;
+          }
+        }
+        return kw;
+      }
+    }
+  }
+  return null;
+}
+
+export function buildPrClustersFromArticles(articles = [], keywords = []) {
+  const effectiveKeywords = (
+    Array.isArray(keywords) && keywords.length > 0 ? keywords : PR_DEFAULT_KEYWORDS
+  ).filter((k) => k.is_active !== false);
+
+  if (!Array.isArray(articles) || articles.length === 0) {
+    if (import.meta.env.VITE_ENABLE_MOCK === 'true') {
+      return PR_DEMO_CLUSTERS;
+    }
+    return [];
   }
 
   const grouped = new Map();
-  for (const art of relevant) {
-    const key = art.event_cluster_key || `cluster_${art.id}`;
-    const textBlob = `${art.title || ''} ${art.summary || ''} ${art.target_entity || ''}`.toLowerCase();
-    const matchedKw = keywords.find((k) => k.is_active && textBlob.includes(k.keyword.toLowerCase()));
+  for (const art of articles) {
+    const matchedKw = matchArticleToBrandProfile(art, effectiveKeywords);
+    // Cổng lọc từ khóa cứng: loại bỏ hoàn toàn các tin xã hội/kinh tế không khớp hồ sơ Thương hiệu / Đối thủ / Rủi ro ngành
+    if (!matchedKw) continue;
 
-    const scoreNum = Number(art.brand_relevance || art.crisis_score || 6);
+    const key = art.event_cluster_key || `cluster_${art.id}`;
+    const rawBrandRel = Number(art.brand_relevance || 0);
+    const rawCrisis = Number(art.crisis_score || 0);
+    const scoreNum =
+      rawBrandRel > 0
+        ? rawBrandRel
+        : rawCrisis > 0
+          ? rawCrisis
+          : Number(matchedKw.threshold || 6);
+
     const existing = grouped.get(key);
     const timeFormatted = art.collected_at
       ? new Date(art.collected_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
@@ -505,13 +620,13 @@ export function buildPrClustersFromArticles(articles = [], keywords = PR_DEFAULT
         event_cluster_key: key,
         title: art.title,
         brand_relevance: Number(scoreNum.toFixed(1)),
-        crisis_score: Number(art.crisis_score || Math.round(scoreNum)),
-        entity_type: matchedKw?.keyword_type || (art.alert_channel === 'URBAN_SAFETY' ? 'AREA' : 'BRAND'),
-        matched_keyword: matchedKw?.keyword || art.category || 'khủng hoảng',
-        target_entity: art.target_entity || art.location || 'Thương hiệu / Tổ chức',
+        crisis_score: Number(rawCrisis || Math.round(scoreNum)),
+        entity_type: (matchedKw.keyword_type || 'BRAND').toUpperCase(),
+        matched_keyword: matchedKw.keyword,
+        target_entity: art.target_entity || matchedKw.keyword,
         location: art.location || 'Không rõ',
         incident_type: art.incident_type || 'Thương hiệu - Tổ chức',
-        lead_source: art.source_name || 'VnExpress',
+        lead_source: art.source_name || 'Báo chí',
         media_velocity: Number(art.media_velocity || 1),
         collected_at: art.collected_at || new Date().toISOString(),
         cloud_verified: Boolean(art.cloud_verified || scoreNum >= 8),
@@ -530,7 +645,7 @@ export function buildPrClustersFromArticles(articles = [], keywords = PR_DEFAULT
             time: timeFormatted,
             actor: 'Hệ thống AI (Node 3)',
             action: art.workflow_status || 'OPEN',
-            note: `Ghi nhận sự vụ mức ${Number(scoreNum).toFixed(1)}/10 từ ${art.source_name}`,
+            note: `Khớp từ khóa "${matchedKw.keyword}" (${matchedKw.keyword_type}) · Mức ${Number(scoreNum).toFixed(1)}/10 từ ${art.source_name}`,
           },
         ],
       });
@@ -549,4 +664,168 @@ export function buildPrClustersFromArticles(articles = [], keywords = PR_DEFAULT
   return Array.from(grouped.values()).sort(
     (a, b) => b.brand_relevance - a.brand_relevance || b.media_velocity - a.media_velocity
   );
+}
+
+export function buildBrandPersonalizedBriefs(articles = [], keywords = [], brandLabel = 'Thương hiệu') {
+  const effectiveKeywords = (
+    Array.isArray(keywords) && keywords.length > 0 ? keywords : PR_DEFAULT_KEYWORDS
+  ).filter((k) => k.is_active !== false);
+
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const todayFilename = `daily_brief_${y}${m}${d}.md`;
+  const dateLabel = `${d}/${m}/${y}`;
+
+  const cutoffMs = now.getTime() - 24 * 60 * 60 * 1000;
+  const recent24h = (articles || []).filter((a) => {
+    if (!a?.collected_at) return true;
+    const ts = new Date(a.collected_at).getTime();
+    return Number.isNaN(ts) || ts >= cutoffMs;
+  });
+
+  const brandMentions = [];
+  const prHotspots = [];
+  const negativeBrandImpacts = [];
+  const competitorMentions = [];
+
+  for (const art of recent24h) {
+    const matchedKw = matchArticleToBrandProfile(art, effectiveKeywords);
+    if (!matchedKw) continue;
+    const kwType = (matchedKw.keyword_type || 'BRAND').toUpperCase();
+    const score = Number(art.brand_relevance || art.crisis_score || 0);
+    const velocity = Number(art.media_velocity || 1);
+    const sentiment = art.sentiment || 'Trung lập';
+
+    if (kwType === 'BRAND') {
+      brandMentions.push({ art, matchedKw, score, velocity, sentiment });
+      if (score >= 6 || sentiment === 'Tiêu cực') {
+        negativeBrandImpacts.push({ art, matchedKw, score, velocity, sentiment });
+      }
+    } else if (kwType === 'COMPETITOR') {
+      competitorMentions.push({ art, matchedKw, score, velocity, sentiment });
+    } else if (kwType === 'INDUSTRY_RISK' || kwType === 'AREA') {
+      if (score >= 6 || sentiment === 'Tiêu cực') {
+        prHotspots.push({ art, matchedKw, score, velocity, sentiment });
+      }
+    }
+  }
+
+  const posCount = brandMentions.filter((x) => x.sentiment === 'Tích cực').length;
+  const neuCount = brandMentions.filter((x) => x.sentiment === 'Trung lập').length;
+  const negCount = brandMentions.filter((x) => x.sentiment === 'Tiêu cực').length;
+
+  // 1. Truyền thông báo chí của thương hiệu 24h qua
+  const sec1 =
+    brandMentions.length === 0
+      ? `- **Trạng thái:** Không có — Không ghi nhận bài báo mới đề cập trực tiếp đến thương hiệu **${brandLabel}** trong 24 giờ qua.`
+      : `- **Tổng số bài đề cập trực tiếp ${brandLabel}:** **${brandMentions.length}** bài báo trong 24 giờ qua.\n- **Phân bổ sắc thái thương hiệu:** Tích cực: **${posCount}** · Trung lập: **${neuCount}** · Tiêu cực: **${negCount}**.`;
+
+  // 2. Các bài báo đề cập thương hiệu
+  const sec2 =
+    brandMentions.length === 0
+      ? `- Không có.`
+      : brandMentions
+          .slice(0, 10)
+          .map(
+            ({ art, sentiment, score }) =>
+              `- **[${art.source_name || 'Báo chí'} · ${sentiment} · ${score}/10]** ${art.title}`
+          )
+          .join('\n');
+
+  // 3. Các điểm nóng PR & rủi ro ngành cần chú ý
+  const sec3 =
+    prHotspots.length === 0
+      ? `- Không có — Không ghi nhận điểm nóng PR hoặc rủi ro ngành liên quan trong 24 giờ qua.`
+      : prHotspots
+          .slice(0, 8)
+          .map(
+            ({ art, matchedKw, score, velocity }) =>
+              `- **[Từ khóa "${matchedKw.keyword}" · Mức ${score}/10 · ${velocity} đầu báo]** ${art.title} *(${art.source_name || 'Báo chí'})*`
+          )
+          .join('\n');
+
+  // 4. Các bài báo gây ảnh hưởng đến thương hiệu cùng tốc độ lây lan
+  const sec4 =
+    negativeBrandImpacts.length === 0
+      ? `- Không có — Không ghi nhận bài báo gây ảnh hưởng tiêu cực đến thương hiệu **${brandLabel}** trong 24 giờ qua.`
+      : negativeBrandImpacts
+          .slice(0, 8)
+          .map(
+            ({ art, score, velocity }) =>
+              `- **[Mức ảnh hưởng ${score}/10 · Tốc độ lây lan: ${velocity} đầu báo]** ${art.title} — *Nguồn khởi phát: ${art.source_name || 'Báo chí'} · Trạng thái SLA: ${art.workflow_status || 'OPEN'}*`
+          )
+          .join('\n');
+
+  // 5. Thông tin từ các đối thủ cạnh tranh
+  const sec5 =
+    competitorMentions.length === 0
+      ? `- Không có — Không ghi nhận bài báo mới đề cập các đối thủ cạnh tranh trong 24 giờ qua.`
+      : competitorMentions
+          .slice(0, 8)
+          .map(
+            ({ art, matchedKw, sentiment }) =>
+              `- **[Đối thủ: ${matchedKw.keyword} · ${sentiment}]** ${art.title} *(${art.source_name || 'Báo chí'})*`
+          )
+          .join('\n');
+
+  // 6. Khuyến nghị hành động cá nhân hóa cho thương hiệu
+  const recommendations = [];
+  if (negativeBrandImpacts.length > 0) {
+    recommendations.push(
+      `1. **Xử lý ưu tiên sự vụ thương hiệu:** Tiếp nhận (\`ACK\`) và rà soát ngay ${negativeBrandImpacts.length} bài báo có nguy cơ ảnh hưởng trực tiếp tới **${brandLabel}**, theo dõi sát tốc độ lây lan (\`media_velocity\`) và chuẩn bị dự thảo phản hồi nếu vượt ngưỡng ≥ 8/10.`
+    );
+  }
+  if (prHotspots.length > 0) {
+    recommendations.push(
+      `${recommendations.length + 1}. **Phòng ngừa rủi ro ngành:** Đối chiếu nội bộ về các chủ đề nhạy cảm đang xuất hiện trong ngành (${prHotspots.map((x) => `"${x.matchedKw.keyword}"`).slice(0, 3).join(', ')}) để chủ động kịch bản Q&A báo chí.`
+    );
+  }
+  if (competitorMentions.length > 0) {
+    recommendations.push(
+      `${recommendations.length + 1}. **Theo dõi đối sánh cạnh tranh:** Cập nhật diễn biến truyền thông từ đối thủ (${[...new Set(competitorMentions.map((x) => x.matchedKw.keyword))].join(', ')}) cho bộ phận truyền thông thương hiệu.`
+    );
+  }
+  if (recommendations.length === 0) {
+    recommendations.push(
+      `1. **Duy trì giám sát thường nhật:** Không phát sinh rủi ro truyền thông hay điểm nóng ngành liên quan tới **${brandLabel}** trong 24 giờ qua. Không cần kích hoạt quy trình phản hồi khẩn cấp.`
+    );
+  }
+  const sec6 = recommendations.join('\n');
+
+  const summaryOneLine = `${brandLabel} (24h): ${brandMentions.length} bài đề cập · ${negativeBrandImpacts.length} bài ảnh hưởng · ${prHotspots.length} điểm nóng ngành · ${competitorMentions.length} tin đối thủ.`;
+
+  const content = `# BẢN TIN GIÁM SÁT TRUYỀN THÔNG THƯƠNG HIỆU · ${brandLabel.toUpperCase()}
+**Ngày báo cáo:** ${dateLabel} (Tổng hợp 24 giờ qua)  
+**Hồ sơ bảo vệ:** ${brandLabel}
+
+---
+
+### 1. Truyền thông Báo chí về Thương hiệu (24 giờ qua)
+${sec1}
+
+### 2. Các Bài báo Đề cập Thương hiệu
+${sec2}
+
+### 3. Các Điểm nóng PR & Rủi ro Ngành cần chú ý
+${sec3}
+
+### 4. Bài báo Gây ảnh hưởng Thương hiệu & Tốc độ Lây lan
+${sec4}
+
+### 5. Thông tin từ các Đối thủ Cạnh tranh
+${sec5}
+
+### 6. Khuyến nghị Hành động cho PR ${brandLabel}
+${sec6}`;
+
+  return [
+    {
+      filename: todayFilename,
+      dateLabel,
+      summary: summaryOneLine,
+      content,
+    },
+  ];
 }

@@ -54,13 +54,17 @@ export const PR_DAILY_BRIEFS = [
 ];
 
 export const PR_DEFAULT_KEYWORDS = [
-  { id: 101, keyword: 'suất ăn công nghiệp', keyword_type: 'BRAND', threshold: 7, weight: 5, is_active: true },
-  { id: 102, keyword: 'ngân hàng số', keyword_type: 'BRAND', threshold: 7, weight: 5, is_active: true },
-  { id: 103, keyword: 'ngộ độc thực phẩm', keyword_type: 'INDUSTRY_RISK', threshold: 7, weight: 5, is_active: true },
-  { id: 104, keyword: 'rò rỉ dữ liệu', keyword_type: 'INDUSTRY_RISK', threshold: 8, weight: 5, is_active: true },
-  { id: 105, keyword: 'thu hồi sản phẩm', keyword_type: 'COMPETITOR', threshold: 6, weight: 4, is_active: true },
-  { id: 106, keyword: 'Đồng Nai', keyword_type: 'AREA', threshold: 6, weight: 3, is_active: true },
-  { id: 107, keyword: 'Quốc lộ 51', keyword_type: 'AREA', threshold: 6, weight: 4, is_active: true },
+  { id: 101, keyword: 'Vietjet', keyword_type: 'BRAND', threshold: 7, weight: 5, is_active: true },
+  { id: 102, keyword: 'Vietjet Air', keyword_type: 'BRAND', threshold: 7, weight: 5, is_active: true },
+  { id: 103, keyword: 'Vietnam Airlines', keyword_type: 'COMPETITOR', threshold: 6, weight: 3, is_active: true },
+  { id: 104, keyword: 'Bamboo Airways', keyword_type: 'COMPETITOR', threshold: 6, weight: 3, is_active: true },
+  { id: 105, keyword: 'Vietravel Airlines', keyword_type: 'COMPETITOR', threshold: 6, weight: 3, is_active: true },
+  { id: 106, keyword: 'chậm chuyến', keyword_type: 'INDUSTRY_RISK', threshold: 7, weight: 4, is_active: true },
+  { id: 107, keyword: 'hủy chuyến', keyword_type: 'INDUSTRY_RISK', threshold: 7, weight: 4, is_active: true },
+  { id: 108, keyword: 'sự cố kỹ thuật máy bay', keyword_type: 'INDUSTRY_RISK', threshold: 8, weight: 5, is_active: true },
+  { id: 109, keyword: 'hãng hàng không', keyword_type: 'INDUSTRY_RISK', threshold: 6, weight: 4, is_active: true },
+  { id: 110, keyword: 'sân bay Tân Sơn Nhất', keyword_type: 'AREA', threshold: 6, weight: 3, is_active: true },
+  { id: 111, keyword: 'sân bay Nội Bài', keyword_type: 'AREA', threshold: 6, weight: 3, is_active: true },
 ];
 
 export const PR_DEMO_CLUSTERS = [

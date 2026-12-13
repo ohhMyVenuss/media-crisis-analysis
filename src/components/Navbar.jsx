@@ -102,7 +102,11 @@ export function Navbar({
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-[#85C79A]" />
               </span>
               <span>
-                {dataMode === 'live' ? `LIVE · ${onlineNodesCount}/5 Nodes` : 'DEMO · 5/5 Nodes'}
+                {dataMode === 'live'
+                  ? `LIVE · ${onlineNodesCount}/5 Nodes`
+                  : dataMode === 'cached'
+                    ? `CACHED · ${onlineNodesCount}/5 Nodes`
+                    : 'DEMO · 5/5 Nodes'}
               </span>
             </button>
 

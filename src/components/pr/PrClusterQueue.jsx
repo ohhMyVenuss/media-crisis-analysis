@@ -1,183 +1,169 @@
-const ENTITY_META = {
-  BRAND: { label: 'Thương hiệu', code: 'BRAND', cls: 'bg-[#123458]/10 text-[#123458]' },
-  COMPETITOR: { label: 'Đối thủ', code: 'COMPETITOR', cls: 'bg-[#4E8D9C]/15 text-[#123458]' },
-  INDUSTRY_RISK: { label: 'Rủi ro ngành', code: 'INDUSTRY_RISK', cls: 'bg-[#C18652]/15 text-[#123458]' },
-  AREA: { label: 'Địa bàn', code: 'AREA', cls: 'bg-slate-100 text-[#123458]' },
+const ENTITY_LABELS = {
+  BRAND: 'Thương hiệu',
+  COMPETITOR: 'Đối thủ',
+  INDUSTRY_RISK: 'Rủi ro ngành',
+  AREA: 'Địa bàn',
 };
 
 const WORKFLOW_META = {
   OPEN: {
     label: 'Chờ tiếp nhận',
-    code: 'OPEN',
-    cls: 'bg-[#C18652]/15 text-[#123458] border border-[#C18652]/40',
+    badgeCls: 'bg-[#C18652]/20 text-[#123458]',
   },
   ACK: {
     label: 'Đang xử lý',
-    code: 'ACK',
-    cls: 'bg-[#4E8D9C]/15 text-[#123458] border border-[#4E8D9C]/40',
+    badgeCls: 'bg-[#4E8D9C]/20 text-[#123458]',
   },
   RESOLVED: {
     label: 'Đã giải quyết',
-    code: 'RESOLVED',
-    cls: 'bg-[#85C79A]/30 text-[#123458] border border-[#85C79A]/60',
+    badgeCls: 'bg-[#85C79A]/35 text-[#123458]',
   },
   FALSE_POSITIVE: {
-    label: 'Báo động giả',
-    code: 'FALSE_POSITIVE',
-    cls: 'bg-slate-100 text-slate-600 border border-slate-200',
+    label: 'Báo nhầm',
+    badgeCls: 'bg-[#123458]/10 text-[#123458]/75',
   },
 };
 
+export function formatRelativeTime(isoValue) {
+  if (!isoValue) return 'Vừa ghi nhận';
+  const ts = new Date(isoValue).getTime();
+  if (Number.isNaN(ts)) return 'Vừa ghi nhận';
+  const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (diffMin < 1) return 'Vừa xong';
+  if (diffMin < 60) return `${diffMin} phút trước`;
+  const diffHour = Math.round(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} giờ trước`;
+  const diffDay = Math.round(diffHour / 24);
+  return `${diffDay} ngày trước`;
+}
+
 export function PrClusterQueue({
   clusters,
+  selectedClusterKey,
   onSelectCluster,
-  onQuickAck,
   pendingNewCount,
-  onApplyFreshData,
+  onApplyPendingRefresh,
 }) {
   return (
-    <section aria-label="Hàng đợi sự vụ gom cụm" className="mx-auto max-w-7xl px-6 pb-20">
-      {/* Silent Polling Fresh Incidents Banner */}
+    <div className="custom-editorial-scroll flex flex-col space-y-2.5 bg-[#123458]/[0.05] p-3 pb-6 lg:col-span-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:scroll-smooth lg:overscroll-y-contain lg:border-r lg:border-[#123458]/20">
       {pendingNewCount > 0 && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#4E8D9C]/40 bg-[#4E8D9C]/10 px-4 py-2.5 text-xs text-[#123458]">
-          <div className="flex items-center gap-2 font-medium">
-            <span className="h-2 w-2 rounded-full bg-[#4E8D9C]" aria-hidden="true" />
-            <span>Có {pendingNewCount} sự vụ mới vừa được ghi nhận</span>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#4E8D9C]/40 bg-[#4E8D9C]/[0.14] px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-[#123458]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#C18652]" aria-hidden="true" />
+            <span>Có {pendingNewCount} sự vụ mới vừa phát sinh</span>
           </div>
           <button
             type="button"
-            onClick={onApplyFreshData}
-            className="cursor-pointer font-semibold text-[#123458] underline hover:text-[#4E8D9C]"
+            onClick={onApplyPendingRefresh}
+            className="cursor-pointer rounded-lg bg-[#123458] px-3 py-1 text-[11px] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#4E8D9C]"
           >
-            Bấm để làm mới danh sách →
+            Bấm để tải
           </button>
         </div>
       )}
 
       {clusters.length === 0 ? (
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-12 text-center">
-          <p className="font-heading text-base font-bold text-[#123458]">
-            Không có cụm sự vụ nào khớp bộ lọc hiện tại
+        <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#123458]/25 bg-[#FFFFFF] p-10 text-center">
+          <p className="font-heading text-sm font-bold text-[#123458]">
+            Không ghi nhận sự vụ truyền thông liên quan đến hồ sơ thương hiệu
           </p>
-          <p className="mt-1 text-xs text-[#475569]">
-            Thử chuyển lại tab &ldquo;Tất cả&rdquo; hoặc xóa từ khóa tìm kiếm để xem toàn bộ hồ sơ.
+          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#123458]/65">
+            Hiện không có bài báo nào khớp với Thương hiệu, Đối thủ hoặc Rủi ro ngành trong bộ lọc này. Các tin tức xã hội không liên quan đã được tự động loại bỏ.
           </p>
         </div>
       ) : (
-        <div className="space-y-3.5">
-          {clusters.map((cluster) => {
-            const score = Number(cluster.brand_relevance || 0);
-            const isHigh = score >= 8;
-            const entity = ENTITY_META[cluster.entity_type] || ENTITY_META.BRAND;
-            const workflow = WORKFLOW_META[cluster.workflow_status] || WORKFLOW_META.OPEN;
-            const velocity = Number(cluster.media_velocity || 1);
-            const filledBars = Math.min(5, Math.max(1, velocity));
-            const velocityColor = velocity >= 4 ? 'bg-[#C18652]' : 'bg-[#4E8D9C]';
+        clusters.map((cluster) => {
+          const isSelected = cluster.event_cluster_key === selectedClusterKey;
+          const score = Number(cluster.brand_relevance || 0);
+          const isHigh = score >= 8;
+          const isDone =
+            cluster.workflow_status === 'RESOLVED' ||
+            cluster.workflow_status === 'FALSE_POSITIVE';
+          const workflow = WORKFLOW_META[cluster.workflow_status] || WORKFLOW_META.OPEN;
+          const entityVi = ENTITY_LABELS[cluster.entity_type] || 'Thương hiệu';
+          const velocity = Number(cluster.media_velocity || 1);
+          const hasDraft = Boolean(
+            cluster.report_filename || cluster.report_markdown || isHigh
+          );
 
-            return (
-              <article
-                key={cluster.event_cluster_key}
-                onClick={() => onSelectCluster(cluster)}
-                className="group grid cursor-pointer grid-cols-1 items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 transition-all hover:border-[#4E8D9C]/70 lg:grid-cols-12"
-              >
-                {/* Col 1: brand_relevance & Classification */}
-                <div className="lg:col-span-2">
-                  <div className="font-mono text-xl font-bold tabular-nums text-[#123458]">
-                    {score.toFixed(1)} <span className="text-xs font-normal text-slate-400">/ 10</span>
-                  </div>
-                  <div className="mt-1.5">
-                    {isHigh ? (
-                      <span className="inline-block rounded-full border border-[#C18652]/45 bg-[#C18652]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#123458]">
-                        Khẩn cấp · Gemini Verified
-                      </span>
-                    ) : (
-                      <span className="inline-block rounded-full border border-[#4E8D9C]/35 bg-[#4E8D9C]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#123458]">
-                        Cảnh báo nhanh
-                      </span>
-                    )}
-                  </div>
-                </div>
+          const scoreBadgeCls = isHigh
+            ? 'border border-[#C18652]/50 bg-[#C18652]/20 text-[#123458]'
+            : 'border border-[#4E8D9C]/45 bg-[#4E8D9C]/20 text-[#123458]';
 
-                {/* Col 2: Title & Entity Tags */}
-                <div className="lg:col-span-5">
-                  <h3 className="line-clamp-2 font-heading text-base font-bold text-[#123458] transition-colors group-hover:text-[#4E8D9C]">
-                    {cluster.title}
-                  </h3>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${entity.cls}`}>
-                      <span>{entity.label}</span>
-                      <span className="font-mono text-[10px] text-slate-500">· {entity.code}</span>
-                    </span>
-                    <span className="text-[#475569]">
-                      Từ khóa: <strong className="font-medium text-[#123458]">&ldquo;{cluster.matched_keyword}&rdquo;</strong>
-                    </span>
-                    <span className="text-slate-300">·</span>
-                    <span className="text-slate-500">Khởi phát: {cluster.lead_source}</span>
-                  </div>
-                </div>
+          const leftBarCls = isDone
+            ? 'bg-[#123458]/25'
+            : isHigh
+              ? 'bg-[#C18652]'
+              : 'bg-[#4E8D9C]';
 
-                {/* Col 3: Media Velocity (UC-06) */}
-                <div className="lg:col-span-2">
-                  <div className="font-mono text-sm font-bold tabular-nums text-[#123458]">
-                    {velocity} đầu báo
-                  </div>
-                  <p className="text-[11px] text-slate-500">trong 2–3 giờ qua</p>
-                  <div className="mt-2 flex items-center gap-1" aria-hidden="true">
-                    {[1, 2, 3, 4, 5].map((idx) => (
-                      <span
-                        key={idx}
-                        className={`h-1.5 w-4 rounded-full ${
-                          idx <= filledBars ? velocityColor : 'bg-slate-200'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
+          return (
+            <button
+              key={cluster.event_cluster_key}
+              type="button"
+              onClick={() => onSelectCluster(cluster)}
+              className={`relative w-full cursor-pointer overflow-hidden rounded-xl p-4 pl-5 text-left transition-colors ${
+                isSelected
+                  ? 'border border-[#123458]/50 border-l-4 border-l-[#123458] bg-[#4E8D9C]/[0.16] shadow-[0_4px_12px_-4px_rgba(18,52,88,0.16)]'
+                  : 'border border-[#123458]/18 bg-[#FFFFFF] hover:border-[#4E8D9C]'
+              }`}
+            >
+              {!isSelected && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-y-0 left-0 w-[3px] ${leftBarCls}`}
+                />
+              )}
 
-                {/* Col 4: SLA Status, Traceability & Quick Action */}
-                <div className="flex flex-col justify-between gap-2 lg:col-span-3 lg:items-end">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${workflow.cls}`}>
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#123458]" aria-hidden="true" />
-                    <span>{workflow.label}</span>
-                    <span className="font-mono text-[10px] text-slate-500">· {workflow.code}</span>
+              {/* Row 1: Risk Score Box, Status Badge & Relative Time */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${scoreBadgeCls}`}
+                  >
+                    {score.toFixed(1)}/10
                   </span>
-
-                  {cluster.handled_by && (
-                    <p className="font-mono text-[11px] text-slate-500 tabular-nums">
-                      Xử lý bởi {cluster.handled_by} · {cluster.handled_at || 'Vừa xong'}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-                    {cluster.workflow_status === 'OPEN' && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onQuickAck(cluster);
-                        }}
-                        className="cursor-pointer rounded-full bg-[#123458] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#4E8D9C]"
-                      >
-                        Nhận xử lý (ACK)
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectCluster(cluster);
-                      }}
-                      className="cursor-pointer text-xs font-semibold text-[#123458] transition-colors group-hover:text-[#4E8D9C]"
-                    >
-                      Mở hồ sơ →
-                    </button>
-                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${workflow.badgeCls}`}
+                  >
+                    {workflow.label}
+                  </span>
                 </div>
-              </article>
-            );
-          })}
-        </div>
+
+                <span className="font-mono text-[11px] tabular-nums text-[#123458]/50">
+                  {formatRelativeTime(cluster.collected_at)}
+                </span>
+              </div>
+
+              {/* Row 2: Title */}
+              <h3 className="mt-2.5 line-clamp-2 font-heading text-sm font-bold leading-snug text-[#123458]">
+                {cluster.title}
+              </h3>
+
+              {/* Row 3: Entity Context, Media Velocity & Draft Ready */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="truncate text-[#123458]/70">
+                  {entityVi} · &ldquo;{cluster.matched_keyword}&rdquo; · {cluster.lead_source}
+                </span>
+
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <span
+                    className={`font-mono tabular-nums ${
+                      velocity >= 3 ? 'font-bold text-[#C18652]' : 'text-[#123458]/60'
+                    }`}
+                  >
+                    {velocity} báo
+                  </span>
+                  {hasDraft && (
+                    <span className="font-sans font-semibold text-[#4E8D9C]">
+                      Dự thảo sẵn sàng
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          );
+        })
       )}
-    </section>
+    </div>
   );
 }
