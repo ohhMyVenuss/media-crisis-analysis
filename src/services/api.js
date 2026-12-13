@@ -288,8 +288,16 @@ export async function verifySession() {
   }
 }
 
+// Tài khoản giả định chỉ kích hoạt ở chế độ dev (localhost) khi Backend Node 4 offline.
+// Khi build production (Node 4 online), import.meta.env.DEV === false nên luôn bắt buộc xác thực qua API thật.
+const LOCAL_DEV_ACCOUNTS = {
+  pr_vietjet: { pass: 'VietjetPR@2026', role: 'analyst' },
+  admin: { pass: 'Nhom7JwtSuperSecret2026', role: 'admin' },
+  analyst_01: { pass: 'Nhom7Analyst@2026', role: 'analyst' },
+};
+
 export async function loginAccount(username, password) {
-  // Hỗ trợ đăng nhập API thật, đồng thời cho phép test phân quyền Demo khi chạy standalone
+  // Luôn ưu tiên gọi API thật của Node 4 trước; khi Node 4 online lại sẽ tự động dùng JWT thật
   try {
     const res = await fetchJson('/api/auth/login', {
       method: 'POST',
@@ -299,20 +307,13 @@ export async function loginAccount(username, password) {
     saveAuth(res.access_token, user);
     return { mode: 'live', user };
   } catch (err) {
-    const demoCredentials = {
-      admin: { pass: 'Nhom7Admin@2026', role: 'admin' },
-      analyst_01: { pass: 'Nhom7Analyst@2026', role: 'analyst' },
-    };
-    const match = demoCredentials[username];
-    const allowDemoOnAuthError = import.meta.env.DEV;
-    if (
-      match &&
-      match.pass === password &&
-      (allowDemoOnAuthError || (err.status !== 401 && err.status !== 403))
-    ) {
-      const user = { username, role: match.role };
-      saveAuth('demo-jwt-token', user);
-      return { mode: 'demo', user };
+    if (import.meta.env.DEV) {
+      const match = LOCAL_DEV_ACCOUNTS[username];
+      if (match && match.pass === password) {
+        const user = { username, role: match.role };
+        saveAuth('demo-jwt-token', user);
+        return { mode: 'demo', user };
+      }
     }
     throw err;
   }

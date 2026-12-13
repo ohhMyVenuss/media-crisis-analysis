@@ -316,12 +316,14 @@ export const DEMO_SOURCES = [
 ];
 
 export const DEMO_KEYWORDS = [
-  { id: 1, keyword: 'ngộ độc thực phẩm', weight: 5, keyword_type: 'BRAND', is_active: true },
-  { id: 2, keyword: 'rò rỉ dữ liệu', weight: 5, keyword_type: 'BRAND', is_active: true },
-  { id: 3, keyword: 'thu hồi sản phẩm', weight: 4, keyword_type: 'BRAND', is_active: true },
-  { id: 4, keyword: 'Đồng Nai', weight: 3, keyword_type: 'AREA', is_active: true },
-  { id: 5, keyword: 'Quốc lộ 51', weight: 4, keyword_type: 'AREA', is_active: true },
-  { id: 6, keyword: 'TP.HCM', weight: 3, keyword_type: 'AREA', is_active: true },
+  { id: 1, keyword: 'Vietjet', weight: 5, keyword_type: 'BRAND', is_active: true },
+  { id: 2, keyword: 'Vietjet Air', weight: 5, keyword_type: 'BRAND', is_active: true },
+  { id: 3, keyword: 'Vietnam Airlines', weight: 3, keyword_type: 'COMPETITOR', is_active: true },
+  { id: 4, keyword: 'Bamboo Airways', weight: 3, keyword_type: 'COMPETITOR', is_active: true },
+  { id: 5, keyword: 'chậm chuyến', weight: 4, keyword_type: 'INDUSTRY_RISK', is_active: true },
+  { id: 6, keyword: 'sự cố kỹ thuật', weight: 5, keyword_type: 'INDUSTRY_RISK', is_active: true },
+  { id: 7, keyword: 'Tân Sơn Nhất', weight: 3, keyword_type: 'AREA', is_active: true },
+  { id: 8, keyword: 'TP.HCM', weight: 3, keyword_type: 'AREA', is_active: true },
 ];
 
 export const DEMO_SETTINGS = {
@@ -333,4 +335,5 @@ export const DEMO_SETTINGS = {
 export const DEMO_USERS = [
   { id: 1, username: 'admin', role: 'admin', created_at: '2026-11-23T08:00:00+07:00' },
   { id: 2, username: 'analyst_01', role: 'analyst', created_at: '2026-12-10T10:00:00+07:00' },
+  { id: 3, username: 'pr_vietjet', role: 'analyst', created_at: '2026-12-13T05:50:00+07:00' },
 ];

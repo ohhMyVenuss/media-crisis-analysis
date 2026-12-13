@@ -17,7 +17,7 @@ import {
 } from './services/api';
 
 function getInitialViewFromHash() {
-  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  const hash = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
   if (['overview', 'urban', 'pr', 'admin'].includes(hash)) {
     return hash;
   }
@@ -166,7 +166,16 @@ export function App() {
             user={user}
             health={snapshot.health}
             summary={snapshot.summary}
+            articles={snapshot.articles}
             onOpenLogin={() => setLoginOpen(true)}
+            onNavigatePr={(keyword) => {
+              const targetHash = keyword
+                ? `#/pr?keyword=${encodeURIComponent(keyword)}`
+                : '#/pr';
+              window.location.hash = targetHash;
+              setActiveView('pr');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         )}
       </main>

@@ -114,7 +114,7 @@ export function LoginDialog({ open, onClose, onSuccess }) {
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="vd: analyst_01 hoặc admin"
+            placeholder="vd: pr_vietjet hoặc admin"
             className="w-full rounded-lg border border-[#E2E8F0] px-3.5 py-2.5 text-sm text-[#123458] transition-colors focus:border-[#4E8D9C] focus:outline-none"
           />
         </div>
@@ -146,29 +146,31 @@ export function LoginDialog({ open, onClose, onSuccess }) {
           </div>
         )}
 
-        {/* Quick demo helpers */}
-        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
-            <KeyRound className="h-3.5 w-3.5 text-[#C18652]" aria-hidden="true" />
-            <span>Điền nhanh tài khoản Demo kiểm thử phân quyền:</span>
+        {/* Quick demo helpers (chỉ hiển thị ở chế độ dev localhost) */}
+        {import.meta.env.DEV && (
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
+              <KeyRound className="h-3.5 w-3.5 text-[#C18652]" aria-hidden="true" />
+              <span>Điền nhanh tài khoản Demo kiểm thử localhost:</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => fillDemo('pr_vietjet', 'VietjetPR@2026')}
+                className="cursor-pointer rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#123458]"
+              >
+                Chuyên viên PR (pr_vietjet)
+              </button>
+              <button
+                type="button"
+                onClick={() => fillDemo('admin', 'Nhom7JwtSuperSecret2026')}
+                className="cursor-pointer rounded-md border border-[#4E8D9C]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#123458] hover:bg-[#4E8D9C]/10"
+              >
+                Quản trị viên (admin)
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('analyst_01', 'Nhom7Analyst@2026')}
-              className="cursor-pointer rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#123458]"
-            >
-              Chuyên viên PR (analyst)
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin', 'Nhom7Admin@2026')}
-              className="cursor-pointer rounded-md border border-[#4E8D9C]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#123458] hover:bg-[#4E8D9C]/10"
-            >
-              Quản trị viên (admin)
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <button

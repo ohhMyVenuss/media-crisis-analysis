@@ -30,7 +30,24 @@ export function PrCrisisTab({ articles, user, onOpenLogin, onChangeWorkflow }) {
   const [entityFilter, setEntityFilter] = useState('ALL');
   const [severityFilter, setSeverityFilter] = useState('ALL');
   const [velocityOnly, setVelocityOnly] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => {
+    const queryPart = window.location.hash.split('?')[1] || '';
+    const params = new URLSearchParams(queryPart);
+    return params.get('keyword') || '';
+  });
+
+  useEffect(() => {
+    const syncKeywordFromHash = () => {
+      const queryPart = window.location.hash.split('?')[1] || '';
+      const params = new URLSearchParams(queryPart);
+      const kw = params.get('keyword');
+      if (kw !== null) {
+        setSearchQuery(kw);
+      }
+    };
+    window.addEventListener('hashchange', syncKeywordFromHash);
+    return () => window.removeEventListener('hashchange', syncKeywordFromHash);
+  }, []);
 
   // Drawers
   const [activeClusterKey, setActiveClusterKey] = useState(null);
